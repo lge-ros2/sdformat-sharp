@@ -1,0 +1,58 @@
+<?xml version="1.0" ?>
+<!-- SDF 1.4 world touching every conversion step on the way to 1.12. -->
+<sdf version="1.4">
+  <world name="converter_all_in_one">
+    <physics type="ode">
+      <max_step_size>0.002</max_step_size>
+      <gravity>0 0 -3</gravity>
+      <magnetic_field>1 2 3</magnetic_field>
+    </physics>
+    <actor name="a" static="true">
+      <link name="al"/>
+    </actor>
+    <model name="m">
+      <pose frame="world">1 0 0 0 0 0</pose>
+      <link name="base">
+        <inertial>
+          <pose frame="">0 0 0.1 0 0 0</pose>
+          <mass>1</mass>
+        </inertial>
+        <visual name="v">
+          <pose frame="base">0 0 0 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1</radius>
+            </sphere>
+          </geometry>
+        </visual>
+      </link>
+      <link name="arm">
+        <sensor name="imu" type="imu">
+          <imu>
+            <noise>
+              <type>gaussian</type>
+              <rate>
+                <mean>0.1</mean>
+                <stddev>0.2</stddev>
+              </rate>
+              <accel>
+                <bias_mean>0.3</bias_mean>
+              </accel>
+            </noise>
+          </imu>
+        </sensor>
+      </link>
+      <joint name="j" type="universal">
+        <pose frame="base">0 0 1 0 0 0</pose>
+        <parent>base</parent>
+        <child>arm</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+        </axis>
+        <axis2>
+          <xyz>1 0 0</xyz>
+        </axis2>
+      </joint>
+    </model>
+  </world>
+</sdf>

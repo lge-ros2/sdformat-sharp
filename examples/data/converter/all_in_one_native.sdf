@@ -1,0 +1,59 @@
+<?xml version="1.0" ?>
+<!-- The same world as all_in_one_v1_4.sdf, written natively in SDF 1.12. -->
+<sdf version="1.12">
+  <world name="converter_all_in_one">
+    <physics type="ode">
+      <max_step_size>0.002</max_step_size>
+    </physics>
+    <gravity>0 0 -3</gravity>
+    <magnetic_field>1 2 3</magnetic_field>
+    <actor name="a">
+      <link name="al"/>
+      <static>true</static>
+    </actor>
+    <model name="m">
+      <pose relative_to="world">1 0 0 0 0 0</pose>
+      <link name="base">
+        <inertial>
+          <pose>0 0 0.1 0 0 0</pose>
+          <mass>1</mass>
+        </inertial>
+        <visual name="v">
+          <pose relative_to="base">0 0 0 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>1</radius>
+            </sphere>
+          </geometry>
+        </visual>
+      </link>
+      <link name="arm">
+        <sensor name="imu" type="imu">
+          <imu>
+            <angular_velocity>
+              <x><noise type="gaussian"><mean>0.1</mean><stddev>0.2</stddev></noise></x>
+              <y><noise type="gaussian"><mean>0.1</mean><stddev>0.2</stddev></noise></y>
+              <z><noise type="gaussian"><mean>0.1</mean><stddev>0.2</stddev></noise></z>
+            </angular_velocity>
+            <linear_acceleration>
+              <x><noise type="gaussian"><bias_mean>0.3</bias_mean></noise></x>
+              <y><noise type="gaussian"><bias_mean>0.3</bias_mean></noise></y>
+              <z><noise type="gaussian"><bias_mean>0.3</bias_mean></noise></z>
+            </linear_acceleration>
+          </imu>
+        </sensor>
+      </link>
+      <joint name="j" type="universal">
+        <pose relative_to="base">0 0 1 0 0 0</pose>
+        <parent>base</parent>
+        <child>arm</child>
+        <axis>
+          <xyz expressed_in="__model__">0 0 1</xyz>
+        </axis>
+        <axis2>
+          <xyz expressed_in="__model__">1 0 0</xyz>
+        </axis2>
+      </joint>
+    </model>
+  </world>
+</sdf>

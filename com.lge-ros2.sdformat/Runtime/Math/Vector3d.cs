@@ -50,18 +50,18 @@ namespace SDFormat.Math
 
         public bool Equals(Vector3d other) => X == other.X && Y == other.Y && Z == other.Z;
         public override bool Equals(object? obj) => obj is Vector3d v && Equals(v);
-        public override int GetHashCode() => HashCode.Combine(X, Y, Z);
-        public override string ToString() => System.FormattableString.Invariant($"{X} {Y} {Z}");
+        public override int GetHashCode() => HashCode.Combine(X + 0.0, Y + 0.0, Z + 0.0);
+        public override string ToString() => $"{NumberFormat.Format(X)} {NumberFormat.Format(Y)} {NumberFormat.Format(Z)}";
 
         public static Vector3d Parse(string s)
         {
-            var parts = s.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            var parts = NumberFormat.SplitWhiteSpace(s);
             if (parts.Length < 3)
                 throw new FormatException($"Cannot parse Vector3d from '{s}'");
             return new Vector3d(
-                double.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture),
-                double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
-                double.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture));
+                NumberFormat.ParseToken(parts[0]),
+                NumberFormat.ParseToken(parts[1]),
+                NumberFormat.ParseToken(parts[2]));
         }
     }
 }

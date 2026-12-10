@@ -299,6 +299,12 @@ namespace SDFormat
         public string ProjectionType { get; set; } = "perspective";
         public GuiTrackVisual? TrackVisual { get; set; }
 
+        /// <summary>Pose of the camera in the GUI.</summary>
+        public Pose3d RawPose { get; set; } = Pose3d.Zero;
+
+        /// <summary>Frame <see cref="RawPose"/> is relative to (the <c>relative_to</c> attribute of the pose).</summary>
+        public string PoseRelativeTo { get; set; } = string.Empty;
+
         public List<SdfError> Load(Element sdf)
         {
             var errors = new List<SdfError>();
@@ -317,6 +323,16 @@ namespace SDFormat
                 errors.AddRange(TrackVisual.Load(sdf.FindElement("track_visual")!));
             }
 
+            var poseElem = sdf.FindElement("pose");
+            // A <pose relative_to='frame'/> without text is a zero pose in that frame.
+            if (poseElem != null)
+            {
+                if (poseElem.Value != null)
+                    RawPose = poseElem.Value.Pose3dValue;
+                var relTo = poseElem.GetAttribute("relative_to");
+                if (relTo != null) PoseRelativeTo = relTo.GetAsString();
+            }
+
             return errors;
         }
 
@@ -328,6 +344,20 @@ namespace SDFormat
             elem.AddValueElement("projection_type", ProjectionType);
             if (TrackVisual != null)
                 elem.InsertElement(TrackVisual.ToElement());
+
+            // Like every pose: left out when it is the default, a zero pose with relative_to is kept.
+            if (RawPose != Pose3d.Zero || PoseRelativeTo.Length > 0)
+            {
+                var pose = new Element { Name = "pose" };
+                pose.AddValue("pose", "0 0 0 0 0 0", false);
+                pose.Set(RawPose.ToString());
+                if (PoseRelativeTo.Length > 0)
+                {
+                    pose.AddAttribute("relative_to", "string", "", false);
+                    pose.GetAttribute("relative_to")!.SetFromString(PoseRelativeTo);
+                }
+                elem.InsertElement(pose);
+            }
             return elem;
         }
     }
@@ -387,7 +417,7 @@ namespace SDFormat
     public class Physics : SdfElement
     {
         public string Name { get; set; } = "default_physics";
-        public bool IsDefault { get; set; } = true;
+        public bool IsDefault { get; set; }
         public string EngineType { get; set; } = "ode";
         public double MaxStepSize { get; set; } = 0.001;
         public double RealTimeFactor { get; set; } = 1.0;
@@ -638,7 +668,13 @@ namespace SDFormat
             index >= 0 && index < Links.Count ? Links[index] : null;
         public bool LinkNameExists(string name) =>
             Links.Any(l => l.Name == name);
-        public bool AddLink(Link link) { Links.Add(link); return true; }
+        /// <summary>Add a link; false (and nothing added) when the name is already in use.</summary>
+        public bool AddLink(Link link)
+        {
+            if (LinkNameExists(link.Name)) return false;
+            Links.Add(link);
+            return true;
+        }
         public void ClearLinks() => Links.Clear();
 
         public int JointCount => Joints.Count;
@@ -646,7 +682,13 @@ namespace SDFormat
             index >= 0 && index < Joints.Count ? Joints[index] : null;
         public bool JointNameExists(string name) =>
             Joints.Any(j => j.Name == name);
-        public bool AddJoint(Joint joint) { Joints.Add(joint); return true; }
+        /// <summary>Add a joint; false (and nothing added) when the name is already in use.</summary>
+        public bool AddJoint(Joint joint)
+        {
+            if (JointNameExists(joint.Name)) return false;
+            Joints.Add(joint);
+            return true;
+        }
         public void ClearJoints() => Joints.Clear();
 
         public void ClearPlugins() => Plugins.Clear();
@@ -661,9 +703,11 @@ namespace SDFormat
             if (nameAttr != null) Name = nameAttr.GetAsString();
 
             var poseElem = sdf.FindElement("pose");
-            if (poseElem?.Value != null)
+            // A <pose relative_to='frame'/> without text is a zero pose in that frame.
+            if (poseElem != null)
             {
-                RawPose = poseElem.Value.Pose3dValue;
+                if (poseElem.Value != null)
+                    RawPose = poseElem.Value.Pose3dValue;
                 var relTo = poseElem.GetAttribute("relative_to");
                 if (relTo != null) PoseRelativeTo = relTo.GetAsString();
             }
@@ -909,9 +953,11 @@ namespace SDFormat
             }
 
             var poseElem = sdf.FindElement("pose");
-            if (poseElem?.Value != null)
+            // A <pose relative_to='frame'/> without text is a zero pose in that frame.
+            if (poseElem != null)
             {
-                RawPose = poseElem.Value.Pose3dValue;
+                if (poseElem.Value != null)
+                    RawPose = poseElem.Value.Pose3dValue;
                 var relTo = poseElem.GetAttribute("relative_to");
                 if (relTo != null) PoseRelativeTo = relTo.GetAsString();
             }

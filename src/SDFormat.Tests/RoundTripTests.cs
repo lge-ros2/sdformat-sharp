@@ -40,8 +40,10 @@ namespace SDFormat.Tests
             var errors = reloaded.LoadSdfString(xml);
 
             // Serializing must not add errors. Some samples include URIs that do not resolve here; those
-            // includes stay unresolved and report the same error again when the output is loaded.
-            var added = errors.Select(e => e.ToString()).Except(originalErrors.Select(e => e.ToString())).ToList();
+            // includes stay unresolved and report the same error again when the output is loaded. Compared without
+            // the location: the reload reads a string, so file path and line differ by design.
+            static string Key(SdfError e) => $"{e.Code}: {e.Message}";
+            var added = errors.Select(Key).Except(originalErrors.Select(Key)).ToList();
             Assert.True(added.Count == 0,
                 $"re-loading the serialized {file} failed:\n{string.Join("\n", added)}\n--- serialized ---\n{xml}");
             Assert.Equal(Describe(original), Describe(reloaded));

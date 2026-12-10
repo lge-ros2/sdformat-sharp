@@ -1,0 +1,49 @@
+<?xml version="1.0" ?>
+<!-- SDF 1.9+ pose attributes: degrees="true" and rotation_format="quat_xyzw". The library rewrites these to
+     radians roll/pitch/yaw while loading, so serializing writes the default form. -->
+<sdf version="1.12">
+  <world name="rotation_formats_world">
+    <light name="lamp" type="point">
+      <pose degrees="true">0 0 5 0 90 0</pose>
+    </light>
+
+    <model name="degrees_model">
+      <pose degrees="true">1 2 3 10 20 30</pose>
+      <link name="deg_link">
+        <pose degrees="true">0 0 0 0 0 90</pose>
+        <sensor name="deg_sensor" type="imu">
+          <pose degrees="true" relative_to="deg_link">0.1 0.2 0.3 -180 45.5 359.9</pose>
+        </sensor>
+      </link>
+      <link name="quat_link">
+        <pose rotation_format="quat_xyzw">0 0 1 0 0 0.7071067811865476 0.7071067811865476</pose>
+      </link>
+      <joint name="deg_joint" type="revolute">
+        <parent>deg_link</parent>
+        <child>quat_link</child>
+        <pose degrees="true">0 0 0 0 0 45</pose>
+        <axis><xyz>0 0 1</xyz></axis>
+      </joint>
+      <frame name="quat_frame" attached_to="deg_link">
+        <pose rotation_format="quat_xyzw">1 0 0 0 0 0 1</pose>
+      </frame>
+    </model>
+
+    <model name="quat_model">
+      <pose rotation_format="quat_xyzw">4 5 6 0.5 0.5 0.5 0.5</pose>
+      <link name="link">
+        <pose rotation_format="quat_xyzw">0 0 0 0.1 0.2 0.3 0.9273618495495703</pose>
+      </link>
+    </model>
+
+    <model name="non_unit_quat_model">
+      <pose rotation_format="quat_xyzw">0 0 0 0 0 2 2</pose>
+      <link name="link"/>
+    </model>
+
+    <model name="explicit_defaults_model">
+      <pose degrees="false" rotation_format="euler_rpy">0.5 0.25 0.125 0.1 0.2 0.3</pose>
+      <link name="link"/>
+    </model>
+  </world>
+</sdf>

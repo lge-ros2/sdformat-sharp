@@ -77,57 +77,188 @@ namespace SDFormat
         public List<State> States { get; } = new();
 
         // ---- Model accessors ----
+
+        /// <summary>Number of models.</summary>
         public int ModelCount => Models.Count;
+
+        /// <summary>The model at <paramref name="index"/>, or null when out of range.</summary>
         public Model? ModelByIndex(int index) =>
             index >= 0 && index < Models.Count ? Models[index] : null;
-        public Model? ModelByName(string name) =>
-            Models.FirstOrDefault(m => m.Name == name);
-        public bool ModelNameExists(string name) =>
-            Models.Any(m => m.Name == name);
+
+        /// <summary>The model named <paramref name="name"/> (<c>"a::b"</c> for nested models), or null.</summary>
+        public Model? ModelByName(string name) => Model.FindModel(Models, name);
+
+        /// <summary>Whether <see cref="ModelByName"/> finds a model.</summary>
+        public bool ModelNameExists(string name) => ModelByName(name) != null;
+
+        /// <summary>Add a model; false (and nothing added) when the name is already in use.</summary>
         public bool AddModel(Model model)
         {
             if (ModelNameExists(model.Name)) return false;
             Models.Add(model);
             return true;
         }
+
+        /// <summary>Remove all models.</summary>
         public void ClearModels() => Models.Clear();
 
         // ---- Actor accessors ----
+
+        /// <summary>Number of actors.</summary>
         public int ActorCount => Actors.Count;
+
+        /// <summary>The actor at <paramref name="index"/>, or null when out of range.</summary>
         public Actor? ActorByIndex(int index) =>
             index >= 0 && index < Actors.Count ? Actors[index] : null;
-        public bool ActorNameExists(string name) =>
-            Actors.Any(a => a.Name == name);
+
+        /// <summary>The actor named <paramref name="name"/>, or null.</summary>
+        public Actor? ActorByName(string name) =>
+            Actors.FirstOrDefault(a => a.Name == name);
+
+        /// <summary>Whether an actor with this name exists.</summary>
+        public bool ActorNameExists(string name) => ActorByName(name) != null;
+
+        /// <summary>Add an actor; false (and nothing added) when the name is already in use.</summary>
+        public bool AddActor(Actor actor)
+        {
+            if (ActorNameExists(actor.Name)) return false;
+            Actors.Add(actor);
+            return true;
+        }
+
+        /// <summary>Remove all actors.</summary>
+        public void ClearActors() => Actors.Clear();
 
         // ---- Light accessors ----
+
+        /// <summary>Number of lights.</summary>
         public int LightCount => Lights.Count;
+
+        /// <summary>The light at <paramref name="index"/>, or null when out of range.</summary>
         public Light? LightByIndex(int index) =>
             index >= 0 && index < Lights.Count ? Lights[index] : null;
-        public bool LightNameExists(string name) =>
-            Lights.Any(l => l.Name == name);
+
+        /// <summary>The light named <paramref name="name"/>, or null.</summary>
+        public Light? LightByName(string name) =>
+            Lights.FirstOrDefault(l => l.Name == name);
+
+        /// <summary>Whether a light with this name exists.</summary>
+        public bool LightNameExists(string name) => LightByName(name) != null;
+
+        /// <summary>Add a light; false (and nothing added) when the name is already in use.</summary>
+        public bool AddLight(Light light)
+        {
+            if (LightNameExists(light.Name)) return false;
+            Lights.Add(light);
+            return true;
+        }
+
+        /// <summary>Remove all lights.</summary>
+        public void ClearLights() => Lights.Clear();
 
         // ---- Frame accessors ----
+
+        /// <summary>Number of explicit frames.</summary>
         public int FrameCount => Frames.Count;
+
+        /// <summary>The frame at <paramref name="index"/>, or null when out of range.</summary>
         public Frame? FrameByIndex(int index) =>
             index >= 0 && index < Frames.Count ? Frames[index] : null;
-        public bool FrameNameExists(string name) =>
-            Frames.Any(f => f.Name == name);
+
+        /// <summary>The frame named <paramref name="name"/>, or null.</summary>
+        public Frame? FrameByName(string name) =>
+            Frames.FirstOrDefault(f => f.Name == name);
+
+        /// <summary>Whether a frame with this name exists.</summary>
+        public bool FrameNameExists(string name) => FrameByName(name) != null;
+
+        /// <summary>Add a frame; false (and nothing added) when the name is already in use.</summary>
+        public bool AddFrame(Frame frame)
+        {
+            if (FrameNameExists(frame.Name)) return false;
+            Frames.Add(frame);
+            return true;
+        }
+
+        /// <summary>Remove all frames.</summary>
+        public void ClearFrames() => Frames.Clear();
 
         // ---- Joint accessors ----
+
+        /// <summary>Number of world-level joints.</summary>
         public int JointCount => Joints.Count;
+
+        /// <summary>The joint at <paramref name="index"/>, or null when out of range.</summary>
         public Joint? JointByIndex(int index) =>
             index >= 0 && index < Joints.Count ? Joints[index] : null;
-        public bool JointNameExists(string name) =>
-            Joints.Any(j => j.Name == name);
+
+        /// <summary>The joint named <paramref name="name"/>, or null.</summary>
+        public Joint? JointByName(string name) =>
+            Joints.FirstOrDefault(j => j.Name == name);
+
+        /// <summary>Whether a joint with this name exists.</summary>
+        public bool JointNameExists(string name) => JointByName(name) != null;
+
+        /// <summary>Add a joint; false (and nothing added) when the name is already in use.</summary>
+        public bool AddJoint(Joint joint)
+        {
+            if (JointNameExists(joint.Name)) return false;
+            Joints.Add(joint);
+            return true;
+        }
+
+        /// <summary>Remove all world-level joints.</summary>
+        public void ClearJoints() => Joints.Clear();
 
         // ---- Physics accessors ----
+
+        /// <summary>Number of physics profiles.</summary>
         public int PhysicsCount => PhysicsProfiles.Count;
+
+        /// <summary>The physics profile at <paramref name="index"/>, or null when out of range.</summary>
         public Physics? PhysicsByIndex(int index) =>
             index >= 0 && index < PhysicsProfiles.Count ? PhysicsProfiles[index] : null;
+
+        /// <summary>
+        /// The profile flagged <c>default</c>, otherwise the first one (World::PhysicsDefault); null when there
+        /// are no profiles.
+        /// </summary>
         public Physics? PhysicsDefault =>
-            PhysicsProfiles.FirstOrDefault(p => p.IsDefault);
+            PhysicsProfiles.FirstOrDefault(p => p.IsDefault) ?? (PhysicsProfiles.Count > 0 ? PhysicsProfiles[0] : null);
+
+        /// <summary>Whether a physics profile with this name exists.</summary>
         public bool PhysicsNameExists(string name) =>
             PhysicsProfiles.Any(p => p.Name == name);
+
+        /// <summary>Add a physics profile; false (and nothing added) when the name is already in use.</summary>
+        public bool AddPhysics(Physics physics)
+        {
+            if (PhysicsNameExists(physics.Name)) return false;
+            PhysicsProfiles.Add(physics);
+            return true;
+        }
+
+        /// <summary>Remove all physics profiles.</summary>
+        public void ClearPhysics() => PhysicsProfiles.Clear();
+
+        /// <summary>
+        /// Build the pose-relative-to graph of this world's scope (rooted at <c>world</c>); the entry point of
+        /// <see cref="SemanticPose"/> resolution. Problems found while building are returned in
+        /// <paramref name="errors"/>.
+        /// </summary>
+        public PoseRelativeToGraph BuildPoseRelativeToGraph(out List<SdfError> errors) =>
+            PoseRelativeToGraph.Build(this, out errors);
+
+        /// <summary>
+        /// Build errors and unresolvable frames of this world's pose-relative-to graph (the pose part of
+        /// libsdformat's <c>World::ValidateGraphs</c>).
+        /// </summary>
+        public List<SdfError> ValidatePoseRelativeToGraph()
+        {
+            var graph = BuildPoseRelativeToGraph(out var errors);
+            errors.AddRange(graph.Validate());
+            return errors;
+        }
 
         // ---- Plugin accessors ----
         public void ClearPlugins() => Plugins.Clear();
@@ -231,7 +362,7 @@ namespace SDFormat
             while (modelElem != null)
             {
                 var model = new Model();
-                errors.AddRange(model.Load(modelElem));
+                errors.AddRange(model.Load(modelElem, config));
                 Models.Add(model);
                 modelElem = modelElem.GetNextElement("model");
             }

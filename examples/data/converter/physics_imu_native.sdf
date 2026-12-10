@@ -1,0 +1,35 @@
+<?xml version="1.0" ?>
+<!-- The same world as physics_imu_v1_5.sdf, written natively in SDF 1.12. -->
+<sdf version="1.12">
+  <world name="converter_physics_imu">
+    <physics type="ode">
+      <max_step_size>0.002</max_step_size>
+    </physics>
+    <gravity>0 0 -9.5</gravity>
+    <magnetic_field>1 2 3</magnetic_field>
+    <model name="sensor_box">
+      <link name="link">
+        <sensor name="imu_sensor" type="imu">
+          <imu>
+            <angular_velocity>
+              <x><noise type="gaussian"><mean>0.01</mean><stddev>0.0002</stddev><bias_mean>7.5e-06</bias_mean><bias_stddev>8e-07</bias_stddev></noise></x>
+              <y><noise type="gaussian"><mean>0.01</mean><stddev>0.0002</stddev><bias_mean>7.5e-06</bias_mean><bias_stddev>8e-07</bias_stddev></noise></y>
+              <z><noise type="gaussian"><mean>0.01</mean><stddev>0.0002</stddev><bias_mean>7.5e-06</bias_mean><bias_stddev>8e-07</bias_stddev></noise></z>
+            </angular_velocity>
+            <linear_acceleration>
+              <x><noise type="gaussian"><mean>0.02</mean><stddev>0.017</stddev><bias_mean>0.1</bias_mean><bias_stddev>0.001</bias_stddev></noise></x>
+              <y><noise type="gaussian"><mean>0.02</mean><stddev>0.017</stddev><bias_mean>0.1</bias_mean><bias_stddev>0.001</bias_stddev></noise></y>
+              <z><noise type="gaussian"><mean>0.02</mean><stddev>0.017</stddev><bias_mean>0.1</bias_mean><bias_stddev>0.001</bias_stddev></noise></z>
+            </linear_acceleration>
+          </imu>
+        </sensor>
+        <sensor name="plain_imu" type="imu">
+          <imu>
+            <angular_velocity/>
+            <linear_acceleration/>
+          </imu>
+        </sensor>
+      </link>
+    </model>
+  </world>
+</sdf>

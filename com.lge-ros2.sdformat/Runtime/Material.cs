@@ -217,8 +217,35 @@ namespace SDFormat
         /// <summary>Whether the material is double-sided.</summary>
         public bool DoubleSided { get; set; }
 
-        /// <summary>Script URI for Ogre material scripts.</summary>
-        public string ScriptUri { get; set; } = string.Empty;
+        /// <summary>
+        /// All <c>&lt;uri&gt;</c> children of the Ogre material <c>&lt;script&gt;</c>, in document order (CLOiSim
+        /// materials list a scripts directory and a textures directory). libsdformat keeps just one.
+        /// </summary>
+        public List<string> ScriptUris { get; } = new();
+
+        /// <summary>
+        /// The first of <see cref="ScriptUris"/> (empty when there is none), which is the script URI of libsdformat.
+        /// Setting it replaces the first entry (adds one when the list is empty); setting an empty string removes it.
+        /// </summary>
+        public string ScriptUri
+        {
+            get => ScriptUris.Count > 0 ? ScriptUris[0] : string.Empty;
+            set
+            {
+                if (value.Length == 0)
+                {
+                    if (ScriptUris.Count > 0) ScriptUris.RemoveAt(0);
+                }
+                else if (ScriptUris.Count == 0)
+                {
+                    ScriptUris.Add(value);
+                }
+                else
+                {
+                    ScriptUris[0] = value;
+                }
+            }
+        }
 
         /// <summary>Script name for Ogre material scripts.</summary>
         public string ScriptName { get; set; } = string.Empty;
@@ -263,7 +290,12 @@ namespace SDFormat
             if (scriptElem != null)
             {
                 var uriElem = scriptElem.FindElement("uri");
-                if (uriElem?.Value != null) ScriptUri = uriElem.Value.StringValue;
+                while (uriElem != null)
+                {
+                    var uri = uriElem.Value?.StringValue;
+                    if (!string.IsNullOrEmpty(uri)) ScriptUris.Add(uri!);
+                    uriElem = uriElem.GetNextElement("uri");
+                }
                 var nameElem = scriptElem.FindElement("name");
                 if (nameElem?.Value != null) ScriptName = nameElem.Value.StringValue;
             }
@@ -314,10 +346,13 @@ namespace SDFormat
                 elem.AddValueElement("shininess", Shininess);
 
             // Script, if set
-            if (ScriptName.Length > 0 || ScriptUri.Length > 0)
+            if (ScriptName.Length > 0 || ScriptUris.Count > 0)
             {
                 var script = new Element { Name = "script" };
-                script.AddValueElement("uri", ScriptUri);
+                if (ScriptUris.Count == 0)
+                    script.AddValueElement("uri", string.Empty);
+                foreach (var uri in ScriptUris)
+                    script.AddValueElement("uri", uri);
                 script.AddValueElement("name", ScriptName);
                 elem.InsertElement(script);
             }

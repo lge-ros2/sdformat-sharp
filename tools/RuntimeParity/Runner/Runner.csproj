@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The .NET 8 half of the runtime parity check. Program.cs is also compiled by Mono's csc (see ../run.sh).
+    It references the netstandard2.1 SDFormat.dll (the build Unity consumes), not the net8.0 one, so both runtimes
+    execute the same assembly. SdfDll is passed in by run.sh.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RootNamespace>RuntimeParity</RootNamespace>
+    <AssemblyName>Runner</AssemblyName>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SdfDll Condition="'$(SdfDll)' == ''">$(MSBuildThisFileDirectory)..\..\..\src\SDFormat\bin\Release\netstandard2.1\SDFormat.dll</SdfDll>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="SDFormat">
+      <HintPath>$(SdfDll)</HintPath>
+    </Reference>
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hand-written CLOiSim-style sample (SDF 1.11): 4-DoF arm with a nested gripper model, native
+     relative_to poses, an explicit <frame>, joint limits / dynamics and an axis mimic constraint.
+     Not a copy of any CLOiSim resource. Asserted by CloisimSampleTests. -->
+<sdf version="1.11">
+  <model name="manip_arm">
+    <pose>2 1 0.1 0 0 0.785398</pose>
+
+    <frame name="tool_frame" attached_to="wrist_link">
+      <pose>0 0 0.06 0 0 0</pose>
+    </frame>
+
+    <link name="base_link">
+      <inertial>
+        <mass>4.0</mass>
+        <inertia>
+          <ixx>0.02</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.02</iyy><iyz>0</iyz>
+          <izz>0.03</izz>
+        </inertia>
+      </inertial>
+      <visual name="visual">
+        <geometry>
+          <cylinder>
+            <radius>0.08</radius>
+            <length>0.1</length>
+          </cylinder>
+        </geometry>
+      </visual>
+      <collision name="collision">
+        <geometry>
+          <cylinder>
+            <radius>0.08</radius>
+            <length>0.1</length>
+          </cylinder>
+        </geometry>
+      </collision>
+    </link>
+
+    <link name="shoulder_link">
+      <pose relative_to="base_link">0 0 0.1 0 0 0</pose>
+      <inertial>
+        <pose>0 0 0.05 0 0 0</pose>
+        <mass>1.5</mass>
+        <inertia>
+          <ixx>0.004</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.004</iyy><iyz>0</iyz>
+          <izz>0.002</izz>
+        </inertia>
+      </inertial>
+      <visual name="visual">
+        <geometry>
+          <box>
+            <size>0.06 0.06 0.1</size>
+          </box>
+        </geometry>
+      </visual>
+    </link>
+
+    <link name="upper_arm_link">
+      <pose relative_to="shoulder_link" degrees="true">0 0 0.1 0 90 0</pose>
+      <inertial>
+        <mass>1.2</mass>
+        <inertia>
+          <ixx>0.003</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.003</iyy><iyz>0</iyz>
+          <izz>0.001</izz>
+        </inertia>
+      </inertial>
+      <visual name="visual">
+        <geometry>
+          <box>
+            <size>0.05 0.05 0.3</size>
+          </box>
+        </geometry>
+      </visual>
+    </link>
+
+    <link name="forearm_link">
+      <pose relative_to="upper_arm_link">0.0 0 0.3 0 0.5236 0</pose>
+      <inertial>
+        <mass>0.8</mass>
+        <inertia>
+          <ixx>0.002</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.002</iyy><iyz>0</iyz>
+          <izz>0.0008</izz>
+        </inertia>
+      </inertial>
+      <visual name="visual">
+        <geometry>
+          <box>
+            <size>0.04 0.04 0.25</size>
+          </box>
+        </geometry>
+      </visual>
+    </link>
+
+    <link name="wrist_link">
+      <pose relative_to="forearm_link">0 0 0.25 0 0 0</pose>
+      <inertial>
+        <mass>0.3</mass>
+        <inertia>
+          <ixx>0.0003</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.0003</iyy><iyz>0</iyz>
+          <izz>0.0002</izz>
+        </inertia>
+      </inertial>
+      <visual name="visual">
+        <geometry>
+          <sphere>
+            <radius>0.035</radius>
+          </sphere>
+        </geometry>
+      </visual>
+    </link>
+
+    <joint name="shoulder_pan_joint" type="revolute">
+      <parent>base_link</parent>
+      <child>shoulder_link</child>
+      <axis>
+        <xyz expressed_in="__model__">0 0 1</xyz>
+        <limit>
+          <lower>-3.14159</lower>
+          <upper>3.14159</upper>
+          <effort>60</effort>
+          <velocity>2.0</velocity>
+        </limit>
+        <dynamics>
+          <damping>1.5</damping>
+          <friction>0.2</friction>
+        </dynamics>
+      </axis>
+    </joint>
+
+    <joint name="shoulder_lift_joint" type="revolute">
+      <parent>shoulder_link</parent>
+      <child>upper_arm_link</child>
+      <axis>
+        <xyz>0 1 0</xyz>
+        <limit>
+          <lower>-1.2217</lower>
+          <upper>1.9199</upper>
+          <effort>80</effort>
+          <velocity>1.5</velocity>
+        </limit>
+        <dynamics>
+          <damping>2.0</damping>
+          <spring_reference>0.1</spring_reference>
+          <spring_stiffness>5</spring_stiffness>
+        </dynamics>
+      </axis>
+    </joint>
+
+    <joint name="elbow_joint" type="revolute">
+      <pose relative_to="forearm_link">0 0 0 0 0 0</pose>
+      <parent>upper_arm_link</parent>
+      <child>forearm_link</child>
+      <axis>
+        <xyz>0 1 0</xyz>
+        <limit>
+          <lower>-2.0</lower>
+          <upper>2.0</upper>
+          <effort>40</effort>
+          <velocity>2.5</velocity>
+        </limit>
+      </axis>
+    </joint>
+
+    <joint name="wrist_roll_joint" type="continuous">
+      <parent>forearm_link</parent>
+      <child>wrist_link</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit>
+          <effort>10</effort>
+          <velocity>4.0</velocity>
+        </limit>
+      </axis>
+    </joint>
+
+    <!-- Nested model: parallel gripper whose right finger mirrors the left one. -->
+    <model name="gripper">
+      <pose relative_to="tool_frame">0 0 0 0 0 0</pose>
+
+      <link name="palm">
+        <inertial>
+          <mass>0.2</mass>
+          <inertia>
+            <ixx>0.0002</ixx><ixy>0</ixy><ixz>0</ixz>
+            <iyy>0.0002</iyy><iyz>0</iyz>
+            <izz>0.0002</izz>
+          </inertia>
+        </inertial>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.1 0.04 0.03</size>
+            </box>
+          </geometry>
+        </visual>
+      </link>
+
+      <link name="finger_left">
+        <pose relative_to="palm">0 0.03 0.03 0 0 0</pose>
+        <inertial>
+          <mass>0.05</mass>
+          <inertia>
+            <ixx>0.00001</ixx><ixy>0</ixy><ixz>0</ixz>
+            <iyy>0.00001</iyy><iyz>0</iyz>
+            <izz>0.00001</izz>
+          </inertia>
+        </inertial>
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.02 0.01 0.06</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>2.0</mu>
+                <mu2>2.0</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+      </link>
+
+      <link name="finger_right">
+        <pose relative_to="palm">0 -0.03 0.03 0 0 0</pose>
+        <inertial>
+          <mass>0.05</mass>
+          <inertia>
+            <ixx>0.00001</ixx><ixy>0</ixy><ixz>0</ixz>
+            <iyy>0.00001</iyy><iyz>0</iyz>
+            <izz>0.00001</izz>
+          </inertia>
+        </inertial>
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.02 0.01 0.06</size>
+            </box>
+          </geometry>
+        </collision>
+      </link>
+
+      <joint name="finger_left_joint" type="prismatic">
+        <parent>palm</parent>
+        <child>finger_left</child>
+        <axis>
+          <xyz>0 -1 0</xyz>
+          <limit>
+            <lower>0</lower>
+            <upper>0.03</upper>
+            <effort>15</effort>
+            <velocity>0.2</velocity>
+          </limit>
+        </axis>
+      </joint>
+
+      <joint name="finger_right_joint" type="prismatic">
+        <parent>palm</parent>
+        <child>finger_right</child>
+        <axis>
+          <xyz>0 1 0</xyz>
+          <limit>
+            <lower>0</lower>
+            <upper>0.03</upper>
+            <effort>15</effort>
+            <velocity>0.2</velocity>
+          </limit>
+          <mimic joint="finger_left_joint">
+            <multiplier>1</multiplier>
+            <offset>0</offset>
+            <reference>0</reference>
+          </mimic>
+        </axis>
+      </joint>
+    </model>
+
+    <joint name="tool_joint" type="fixed">
+      <parent>wrist_link</parent>
+      <child>gripper::palm</child>
+    </joint>
+
+    <plugin name="JointControl" filename="libJointControlPlugin.so">
+      <joint_names>
+        <joint name="shoulder_pan_joint" kp="120" kd="4"/>
+        <joint name="shoulder_lift_joint" kp="150" kd="6"/>
+        <joint name="elbow_joint" kp="100" kd="3"/>
+      </joint_names>
+      <update_rate>50</update_rate>
+    </plugin>
+  </model>
+</sdf>

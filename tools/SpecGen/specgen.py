@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+# Copyright (C) 2025 Open Source Robotics Foundation
+# SPDX-License-Identifier: Apache-2.0
+"""Generate com.lge-ros2.sdformat/Runtime/SdfSpec.cs from libsdformat's SDF description files.
+
+The table holds, for every element description reachable from root.sdf, the attribute names, the child
+element names (each pointing at its own description), whether the element copies its children verbatim
+(copy_data, e.g. <plugin>) and whether it is deprecated (required="-1"). SdfParser walks a parsed tree
+against it the way upstream's readXml() walks the XML against the descriptions built by initXml().
+
+The descriptions are resolved like upstream's description loader (src/parser.cc):
+  * initXml(): <attribute> children are the attributes, <element> children the child descriptions, an
+    <element copy_data="true"> makes the parent copy its children, and <include filename="x.sdf"> adds the
+    root description of x.sdf (after all <element> children, as initXml() adds them in that order);
+  * readXml(): an element with ref="x" is replaced by the root description of x.sdf (Element::Copy keeps
+    the element's own attributes and adds the referenced ones, the child descriptions are the referenced
+    ones; the deprecation check runs on the element's own `required` before the copy).
+Every file's root description is emitted once and shared by all includes of that file.
+
+Regenerate (from the repository root, with a libsdformat checkout next to it):
+    python3 tools/SpecGen/specgen.py ../sdformat/sdf/1.12 com.lge-ros2.sdformat/Runtime/SdfSpec.cs
+The output only depends on the input files, so running it twice gives the same file.
+"""
+
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+
+class Desc:
+    def __init__(self, name, deprecated):
+        self.name = name
+        self.deprecated = deprecated
+        self.attrs = []
+        self.children = []   # (name, desc id), first one wins on duplicates (as upstream)
+        self.copy_data = False
+        self.ref = None      # file name of the referenced description, resolved afterwards
+
+
+class Generator:
+    def __init__(self, spec_dir):
+        self.spec_dir = spec_dir
+        self.descs = []
+        self.file_roots = {}
+
+    def file_root(self, filename):
+        if filename in self.file_roots:
+            return self.file_roots[filename]
+        path = os.path.join(self.spec_dir, filename)
+        root = ET.parse(path).getroot()
+        if root.tag != "element":
+            raise SystemExit(f"{path}: root is <{root.tag}>, expected <element>")
+        # Reserve the id first so that a description can refer to its own file (model.sdf).
+        return self.build(root, filename)
+
+    def build(self, node, filename=None):
+        name = node.get("name")
+        if name is None:
+            raise SystemExit(f"element without a name in {filename}")
+        desc = Desc(name, node.get("required", "").strip() == "-1")
+        did = len(self.descs)
+        self.descs.append(desc)
+        if filename is not None:
+            self.file_roots[filename] = did
+
+        for attr in node.findall("attribute"):
+            if attr.get("name") not in desc.attrs:
+                desc.attrs.append(attr.get("name"))
+
+        for child in node.findall("element"):
+            if child.get("copy_data") in ("true", "1"):
+                desc.copy_data = True
+            else:
+                desc.children.append((child.get("name"), self.build(child)))
+
+        for inc in node.findall("include"):
+            cid = self.file_root(inc.get("filename"))
+            desc.children.append((self.descs[cid].name, cid))
+
+        ref = node.get("ref")
+        if ref:
+            desc.ref = ref + ".sdf"
+            self.file_root(desc.ref)
+        return did
+
+    def resolve_refs(self):
+        for desc in self.descs:
+            if desc.ref is None:
+                continue
+            target = self.descs[self.file_roots[desc.ref]]
+            if target.ref is not None:
+                raise SystemExit("nested ref is not supported")
+            for a in target.attrs:
+                if a not in desc.attrs:
+                    desc.attrs.append(a)
+            desc.children = list(target.children)
+            desc.copy_data = target.copy_data
+
+
+def check_name(text):
+    for ch in "|; =":
+        if ch in text:
+            raise SystemExit(f"unexpected character {ch!r} in name {text!r}")
+    return text
+
+
+def emit(gen, version, out):
+    lines = []
+    for did, d in enumerate(gen.descs):
+        flags = ("c" if d.copy_data else "") + ("d" if d.deprecated else "")
+        seen = set()
+        kids = []
+        for name, cid in d.children:
+            if name in seen:
+                continue
+            seen.add(name)
+            kids.append(f"{check_name(name)}={cid}")
+        attrs = " ".join(check_name(a) for a in d.attrs)
+        lines.append(f'            "{check_name(d.name)}|{flags}|{attrs}|{" ".join(kids)}",')
+
+    text = f"""// <auto-generated>
+// Generated by tools/SpecGen/specgen.py from libsdformat's sdf/{version}/*.sdf. Do not edit by hand;
+// regenerate with:  python3 tools/SpecGen/specgen.py <libsdformat>/sdf/{version} com.lge-ros2.sdformat/Runtime/SdfSpec.cs
+// </auto-generated>
+// Copyright (C) 2025 Open Source Robotics Foundation
+// SPDX-License-Identifier: Apache-2.0
+
+#nullable enable
+
+using System.Collections.Generic;
+
+namespace SDFormat
+{{
+    /// <summary>
+    /// The SDF {version} element descriptions in the form the parser needs to report unknown content: per
+    /// description its attributes, its child elements, whether it copies its children verbatim (copy_data)
+    /// and whether it is deprecated. Description 0 is the &lt;sdf&gt; root.
+    /// </summary>
+    internal static class SdfSpec
+    {{
+        /// <summary>The SDF version the table describes.</summary>
+        internal const string Version = "{version}";
+
+        internal sealed class Desc
+        {{
+            internal readonly string Name;
+            internal readonly bool CopyData;
+            internal readonly bool Deprecated;
+            internal readonly HashSet<string> Attributes;
+            internal readonly Dictionary<string, int> Children;
+
+            internal Desc(string name, bool copyData, bool deprecated, HashSet<string> attributes,
+                Dictionary<string, int> children)
+            {{
+                Name = name;
+                CopyData = copyData;
+                Deprecated = deprecated;
+                Attributes = attributes;
+                Children = children;
+            }}
+        }}
+
+        // name|flags (c: copy_data, d: deprecated)|attributes|child=id ...
+        // (declared before Descriptions: static fields are initialized in textual order)
+        private static readonly string[] Table =
+        {{
+{chr(10).join(lines)}
+        }};
+
+        /// <summary>All descriptions, indexed by the ids the children refer to.</summary>
+        internal static readonly Desc[] Descriptions = Build();
+
+        private static Desc[] Build()
+        {{
+            var result = new Desc[Table.Length];
+            var separators = new[] {{ ' ' }};
+            for (int i = 0; i < Table.Length; i++)
+            {{
+                var parts = Table[i].Split('|');
+                var attributes = new HashSet<string>(System.StringComparer.Ordinal);
+                foreach (var a in parts[2].Split(separators, System.StringSplitOptions.RemoveEmptyEntries))
+                    attributes.Add(a);
+                var children = new Dictionary<string, int>(System.StringComparer.Ordinal);
+                foreach (var c in parts[3].Split(separators, System.StringSplitOptions.RemoveEmptyEntries))
+                {{
+                    int eq = c.IndexOf('=');
+                    children[c.Substring(0, eq)] =
+                        int.Parse(c.Substring(eq + 1), System.Globalization.CultureInfo.InvariantCulture);
+                }}
+                result[i] = new Desc(parts[0], parts[1].IndexOf('c') >= 0, parts[1].IndexOf('d') >= 0,
+                    attributes, children);
+            }}
+            return result;
+        }}
+    }}
+}}
+"""
+    # Forward slashes and \n line endings on every platform, so the output is byte-identical.
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def main(argv):
+    if len(argv) != 3:
+        print(__doc__)
+        return 2
+    spec_dir, out = argv[1], argv[2]
+    version = os.path.basename(os.path.normpath(spec_dir))
+    gen = Generator(spec_dir)
+    if gen.file_root("root.sdf") != 0:
+        raise SystemExit("root.sdf must be description 0")
+    gen.resolve_refs()
+    emit(gen, version, out)
+    print(f"{out}: {len(gen.descs)} descriptions")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

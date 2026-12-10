@@ -1,0 +1,46 @@
+<?xml version="1.0" ?>
+<!-- SDF 1.7: a flattened two-level submodel ("arm::hand::...") that 1.8 rebuilds into
+     nested models; an empty inertial pose/@relative_to is dropped (1.8). -->
+<sdf version="1.7">
+  <world name="converter_flattened">
+    <model name="robot">
+      <link name="chassis">
+        <inertial>
+          <pose relative_to="">0 0 0.1 0 0 0</pose>
+          <mass>5</mass>
+        </inertial>
+      </link>
+      <frame name="arm::__model__" attached_to="arm::shoulder_link">
+        <pose>0 0 0.5 0 0 0</pose>
+      </frame>
+      <frame name="arm::wrist" attached_to="arm::hand::palm">
+        <pose relative_to="arm::__model__">0 0 1 0 0 0</pose>
+      </frame>
+      <link name="arm::shoulder_link">
+        <pose relative_to="arm::wrist">0 0 0 0 0 0</pose>
+      </link>
+      <link name="arm::hand::palm">
+        <pose relative_to="arm::hand::__model__">0 0 0 0 0 0</pose>
+      </link>
+      <link name="arm::hand::finger">
+        <pose relative_to="arm::hand::palm">0 0.1 0 0 0 0</pose>
+      </link>
+      <frame name="arm::hand::grip_frame" attached_to="arm::hand::palm"/>
+      <joint name="arm::hand::finger_joint" type="revolute">
+        <parent>arm::hand::palm</parent>
+        <child>arm::hand::finger</child>
+        <axis>
+          <xyz expressed_in="arm::hand::grip_frame">0 0 1</xyz>
+        </axis>
+      </joint>
+      <joint name="arm::wrist_joint" type="fixed">
+        <parent>arm::shoulder_link</parent>
+        <child>arm::hand::palm</child>
+      </joint>
+      <joint name="mount" type="fixed">
+        <parent>chassis</parent>
+        <child>arm::shoulder_link</child>
+      </joint>
+    </model>
+  </world>
+</sdf>

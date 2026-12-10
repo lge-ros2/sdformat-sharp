@@ -151,8 +151,10 @@ namespace SDFormat
                 _value = _value?.Clone(),
             };
 
+            if (clone._value != null)
+                clone._value.ParentElement = clone;
             foreach (var attr in _attributes)
-                clone._attributes.Add(attr.Clone());
+                clone._attributes.Add(Adopt(attr.Clone(), clone));
 
             foreach (var child in _children)
             {
@@ -174,10 +176,12 @@ namespace SDFormat
             _required = other._required;
             _description = other._description;
             _value = other._value?.Clone();
+            if (_value != null)
+                _value.ParentElement = this;
 
             _attributes.Clear();
             foreach (var attr in other._attributes)
-                _attributes.Add(attr.Clone());
+                _attributes.Add(Adopt(attr.Clone(), this));
 
             _children.Clear();
             foreach (var child in other._children)
@@ -195,7 +199,7 @@ namespace SDFormat
             string description = "")
         {
             var param = new Param(key, type, defaultValue, required, description);
-            _attributes.Add(param);
+            _attributes.Add(Adopt(param, this));
         }
 
         /// <summary>Get an attribute by key.</summary>
@@ -232,7 +236,14 @@ namespace SDFormat
         public void AddValue(string type, string defaultValue, bool required,
             string description = "")
         {
-            _value = new Param("", type, defaultValue, required, description);
+            _value = Adopt(new Param("", type, defaultValue, required, description), this);
+        }
+
+        // The param knows its element (Param::SetParentElement), which tells how it is written with a PrintConfig.
+        private static Param Adopt(Param param, Element owner)
+        {
+            param.ParentElement = owner;
+            return param;
         }
 
         /// <summary>Get the value parameter.</summary>
@@ -413,7 +424,7 @@ namespace SDFormat
         {
             if (double.IsPositiveInfinity(value)) return "inf";
             if (double.IsNegativeInfinity(value)) return "-inf";
-            return value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            return SDFormat.Math.NumberFormat.Format(value);
         }
 
         /// <summary>Remove this element from its parent.</summary>
@@ -510,35 +521,120 @@ namespace SDFormat
         /// <summary>
         /// Convert this element and its children to an SDF XML string.
         /// </summary>
-        public string ToString(string prefix)
+        public string ToString(string prefix) => Render(prefix, null, null);
+
+        /// <summary>
+        /// Convert this element and its children to an SDF XML string, written as <paramref name="config"/> asks
+        /// (Element::ToString with a PrintConfig): numbers with <see cref="PrintConfig.OutPrecision"/> significant
+        /// digits, the rotation of &lt;pose&gt; elements in degrees (<see cref="PrintConfig.RotationInDegrees"/>)
+        /// and snapped to multiples of an interval (<see cref="PrintConfig.SetRotationSnapToDegrees(int, double)"/>),
+        /// and the &lt;include&gt; an element came from instead of its expansion
+        /// (<see cref="PrintConfig.PreserveIncludes"/>, when <see cref="IncludeElement"/> is set). A pose written
+        /// in degrees carries <c>degrees='true' rotation_format='euler_rpy'</c>, which the parser reads back to
+        /// the same rotation. Contents of &lt;plugin&gt; elements are written as stored. A default config writes
+        /// the same text as <see cref="ToString(string)"/>.
+        /// </summary>
+        public string ToString(string prefix, PrintConfig config)
+        {
+            if (config == null) throw new ArgumentNullException(nameof(config));
+            return Render(prefix, config, null);
+        }
+
+        /// <summary>
+        /// <see cref="ToString(string, PrintConfig)"/> that reports what it could not rewrite (a pose that cannot
+        /// be read, which is written as stored) as <see cref="ErrorCode.ParameterError"/> in <paramref name="errors"/>.
+        /// </summary>
+        public string ToString(string prefix, PrintConfig config, List<SdfError> errors)
+        {
+            if (config == null) throw new ArgumentNullException(nameof(config));
+            if (errors == null) throw new ArgumentNullException(nameof(errors));
+            return Render(prefix, config, errors);
+        }
+
+        private string Render(string prefix, PrintConfig? config, List<SdfError>? errors)
         {
             var sb = new StringBuilder();
+            AppendTo(sb, prefix, config, errors);
+            return sb.ToString();
+        }
+
+        // True inside <plugin>: its content is defined by the plugin, not by the format.
+        internal bool IsInsidePlugin
+        {
+            get
+            {
+                for (var e = this; e != null; e = e._parent)
+                {
+                    if (e._name == "plugin")
+                        return true;
+                }
+                return false;
+            }
+        }
+
+        private void AppendTo(StringBuilder sb, string prefix, PrintConfig? config, List<SdfError>? errors)
+        {
+            if (config != null && config.PreserveIncludes && _includeElement != null)
+            {
+                _includeElement.AppendTo(sb, prefix, config, errors);
+                return;
+            }
+
             sb.Append($"{prefix}<{_name}");
+
+            string? valueText = null;
+            bool rotationAttributes = false;
+            if (_value != null && _value.IsSet)
+            {
+                if (config == null)
+                {
+                    valueText = _value.GetAsString();
+                }
+                else if (_name == "pose" && config.RotatesPoses && !IsInsidePlugin)
+                {
+                    // A pose that cannot be read is written as stored, with its own attributes.
+                    rotationAttributes = _value.TryFormatPose(config, this, errors, out var pose);
+                    valueText = rotationAttributes ? pose : _value.GetAsString();
+                }
+                else
+                {
+                    valueText = _value.GetAsString(config, this, errors);
+                }
+            }
+
+            // The pose attributes of the config replace the ones of the element.
+            if (rotationAttributes)
+                sb.Append(" degrees='true' rotation_format='euler_rpy'");
 
             foreach (var attr in _attributes)
             {
-                if (attr.IsSet)
-                    sb.Append($" {attr.Key}='{EscapeXml(attr.GetAsString())}'");
+                if (!attr.IsSet)
+                    continue;
+                if (rotationAttributes && (attr.Key == "degrees" || attr.Key == "rotation_format"))
+                    continue;
+
+                string text = config == null ? attr.GetAsString() : attr.GetAsString(config, this, errors);
+                sb.Append($" {attr.Key}='{EscapeXml(text)}'");
             }
 
             bool hasContent = _value != null || _children.Count > 0;
             if (!hasContent)
             {
                 sb.AppendLine("/>");
-                return sb.ToString();
+                return;
             }
 
             sb.Append('>');
 
-            if (_value != null && _value.IsSet)
+            if (valueText != null)
             {
                 if (_children.Count == 0)
                 {
-                    sb.Append(EscapeXml(_value.GetAsString()));
+                    sb.Append(EscapeXml(valueText));
                     sb.AppendLine($"</{_name}>");
-                    return sb.ToString();
+                    return;
                 }
-                sb.AppendLine(EscapeXml(_value.GetAsString()));
+                sb.AppendLine(EscapeXml(valueText));
             }
             else
             {
@@ -546,10 +642,9 @@ namespace SDFormat
             }
 
             foreach (var child in _children)
-                sb.Append(child.ToString(prefix + "  "));
+                child.AppendTo(sb, prefix + "  ", config, errors);
 
             sb.AppendLine($"{prefix}</{_name}>");
-            return sb.ToString();
         }
 
         /// <summary>Convert to string with no prefix.</summary>

@@ -57,9 +57,11 @@ namespace SDFormat
             if (transparency?.Value != null) Transparency = (float)transparency.Value.DoubleValue;
 
             var poseElem = sdf.FindElement("pose");
-            if (poseElem?.Value != null)
+            // A <pose relative_to='frame'/> without text is a zero pose in that frame.
+            if (poseElem != null)
             {
-                RawPose = poseElem.Value.Pose3dValue;
+                if (poseElem.Value != null)
+                    RawPose = poseElem.Value.Pose3dValue;
                 var relTo = poseElem.GetAttribute("relative_to");
                 if (relTo != null) PoseRelativeTo = relTo.GetAsString();
             }
@@ -171,7 +173,7 @@ namespace SDFormat
             if (float.IsNaN(value) || float.IsInfinity(value))
                 return value;
             return double.Parse(
-                value.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+                SDFormat.Math.NumberFormat.Format(value),
                 System.Globalization.CultureInfo.InvariantCulture);
         }
     }

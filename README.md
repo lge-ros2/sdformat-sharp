@@ -3,7 +3,7 @@
 [![build](https://github.com/lge-ros2/sdformat-sharp/actions/workflows/build.yml/badge.svg)](https://github.com/lge-ros2/sdformat-sharp/actions/workflows/build.yml)
 [![Version](https://img.shields.io/badge/version-16.1.0-blue)](com.lge-ros2.sdformat/CHANGELOG.md)
 [![SDF Spec](https://img.shields.io/badge/SDF_spec-1.12-orange)](http://sdformat.org/spec?ver=1.12)
-[![SDF Input](https://img.shields.io/badge/SDF_input-1.4_~_1.12-yellow)](com.lge-ros2.sdformat/Runtime/Converter.cs)
+[![SDF Input](https://img.shields.io/badge/SDF_input-1.3_~_1.12-yellow)](com.lge-ros2.sdformat/Runtime/Converter.cs)
 [![libsdformat](https://img.shields.io/badge/libsdformat-16.1.0-informational)](https://github.com/gazebosim/sdformat/releases/tag/sdformat16_16.1.0)
 [![Gazebo](https://img.shields.io/badge/Gazebo-Jetty_(LTS)-informational)](https://gazebosim.org/docs/jetty/)
 [![.NET](https://img.shields.io/badge/.NET-8.0-512BD4)](https://dotnet.microsoft.com/)
@@ -22,7 +22,7 @@ from, not the SDF specification version.
 
 | sdformat-sharp | Ported from | Target SDF spec | Accepted input | Gazebo |
 |---|---|---|---|---|
-| 16.1.0 | [`sdformat16_16.1.0`](https://github.com/gazebosim/sdformat/releases/tag/sdformat16_16.1.0) | 1.12 | 1.4 – 1.12 (auto-converted) | Jetty |
+| 16.1.0 | [`sdformat16_16.1.0`](https://github.com/gazebosim/sdformat/releases/tag/sdformat16_16.1.0) | 1.12 | 1.3 – 1.12 (auto-converted) | Jetty |
 | 16.0.1 | [`sdformat16_16.0.1`](https://github.com/gazebosim/sdformat/releases/tag/sdformat16_16.0.1) | 1.12 | 1.4 – 1.12 (from hotfix.2) | Jetty |
 
 Older files are upgraded to the target spec by `Converter` one version-step at
@@ -117,7 +117,7 @@ com.lge-ros2.sdformat/Runtime/
 ├── SdfParser.cs     # XML → Element tree parser
 ├── SdfDocument.cs   # SDF document (SDFImpl equivalent)
 ├── SdfError.cs      # Error class
-├── SemanticPose.cs  # Pose resolution (simplified)
+├── SemanticPose.cs  # Pose resolution through the pose-relative-to graph
 ├── Config.cs        # ParserConfig, OutputConfig, PrintConfig
 └── WorldComponents.cs  # Atmosphere, Scene, Gui, Physics, Actor, ...
 ```
@@ -137,6 +137,20 @@ for two targets:
 dotnet build src/SDFormat              # both targets, warnings are errors
 dotnet test  src/SDFormat.Tests
 dotnet run --project examples -- 0     # all examples
+tools/RuntimeParity/run.sh             # same output on Mono (Unity's runtime) and .NET 8
+```
+
+Unity runs the package on Mono, whose number formatting and parsing differ from .NET 8 (15-digit default
+`double` text, non-shortest `"R"`, overflow on `1e400`, ...). Number text therefore goes through
+`SDFormat.Math.NumberFormat`, and `tools/RuntimeParity/run.sh` runs the `netstandard2.1` build on Mono and on .NET 8
+over every sample and a set of formatting probes, and requires byte-identical output. `MONO=<path>` picks another
+Mono, e.g. Unity's `Editor/Data/MonoBleedingEdge/bin/mono`.
+
+`RealDataTests` loads a whole resource tree (e.g. CLOiSim's) when `SDFORMAT_REALDATA_DIRS` lists its directories
+(`:`-separated); it is skipped otherwise:
+
+```bash
+SDFORMAT_REALDATA_DIRS=/path/to/resources dotnet test src/SDFormat.Tests --filter "FullyQualifiedName~RealData"
 ```
 
 ## CI and releases
@@ -144,6 +158,7 @@ dotnet run --project examples -- 0     # all examples
 [`.github/workflows/build.yml`](.github/workflows/build.yml) runs on every push and pull request:
 
 - **dotnet** — builds both targets, runs the unit tests and all examples.
+- **runtime-parity** — `tools/RuntimeParity/run.sh` on Mono vs .NET 8.
 - **package** — checks the Unity package without Unity: every asset has a `.meta`, no orphan `.meta`,
   unique GUIDs, valid `.asmdef`, and the same version in `package.json`, `SDFormat.csproj` and `CHANGELOG.md`.
 
@@ -151,6 +166,27 @@ To release, bump the version in `package.json` and `SDFormat.csproj`, add a `## 
 `CHANGELOG.md`, then push a tag named the bare version, without a `v` prefix (e.g. `16.1.0`). The release job
 publishes a GitHub release with the CHANGELOG section as notes and the `npm pack` tarball attached, and pushes
 `upm/<version>` for UPM.
+
+## Differences from libsdformat
+
+- **XML strictness.** Parsing uses .NET's XML reader, which is stricter than tinyxml2. Documents with a second
+  root element, a bare `&` or a duplicated attribute are rejected (`FileRead` / `StringRead`), while libsdformat
+  accepts them. Undeclared namespace prefixes (`gz:tag`), unknown named entities and a DOCTYPE are accepted as in
+  libsdformat.
+- **Resolved includes are written expanded.** `ToElement()` writes the contents of a resolved `<include>` in place
+  (the model, actor or light it added); an unresolved include is written back as `<include>`.
+  `OutputConfig.ToElementUseIncludeTag` is stored but has no effect (libsdformat's default `true` writes resolved
+  includes back as `<include>`), so `Model.Uri` and the include list do not survive a round trip.
+- **Converter unflattening** (1.7 → 1.8) treats a name as part of a nested model only when it starts with
+  `<model>::`. libsdformat compares the bare model name as a prefix, which nests e.g. `wheel_left` into `wheel`.
+  Conditions where libsdformat asserts are reported as `ConversionError` instead.
+- **Spec check** follows libsdformat's element/attribute check against the SDF 1.12 description (generated into
+  `Runtime/SdfSpec.cs` by `tools/SpecGen/specgen.py`), but not its checks for missing required elements/attributes
+  or attribute value types. Warnings (`EnforcementPolicy.Warn`, the default) are returned in `Root.Warnings` /
+  `SdfParser.Warnings` instead of being printed.
+- **Load-time DOM validation** is partial: `Model.Load` / `World.Load` do not report libsdformat's structural
+  errors such as `ModelWithoutLink` or a joint whose child link does not exist; `SemanticPose` /
+  `PoseRelativeToGraph` resolve poses on request.
 
 ## Mapping from C++ to C#
 

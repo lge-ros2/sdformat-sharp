@@ -5,14 +5,15 @@
 // Upgrades an SDF <sdf version="..."> Element tree to the latest supported
 // spec version before any DOM class (Root, Model, Joint, ...) parses it.
 // Mirrors libsdformat's declarative ".convert" rule files (sdf/<N>/<M>.convert)
-// applied one version-step at a time. Supported input range: 1.4 - 1.12
-// (1.0 - 1.3 is not supported; those steps are legacy and out of scope).
+// applied one version-step at a time. Supported input range: 1.3 - 1.12
+// (1.0 - 1.2 is not supported; those steps are legacy and out of scope).
 
 #nullable enable
 
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 
 namespace SDFormat
 {
@@ -27,6 +28,27 @@ namespace SDFormat
         // sdf/<N>/<M>.convert files, with attribute quoting changed from " to '
         // so they can be embedded as plain C# verbatim strings). Steps with no
         // rule text are no-ops (upstream's corresponding .convert file is empty). ----
+
+        private const string Rules_1_3_to_1_4 = @"
+<convert name='sdf'>
+  <convert name='world'>
+    <convert name='physics'>
+      <move>
+        <from element='update_rate'/>
+        <to element='real_time_update_rate'/>
+      </move>
+      <move>
+        <from element='ode::solver::dt'/>
+        <to element='max_step_size'/>
+      </move>
+      <move>
+        <from element='bullet::dt'/>
+        <to element='max_step_size'/>
+      </move>
+    </convert>
+  </convert>
+</convert>
+";
 
         private const string Rules_1_4_to_1_5 = @"
 <convert name='sdf'>
@@ -438,10 +460,12 @@ namespace SDFormat
 </convert>
 ";
 
+
         // Fixed, ordered version chain. Steps with a null rule set are no-ops
         // (upstream's own .convert file for that step is empty).
         private static readonly (string From, string To, string? RuleXml)[] VersionChain =
         {
+            ("1.3", "1.4", Rules_1_3_to_1_4),
             ("1.4", "1.5", Rules_1_4_to_1_5),
             ("1.5", "1.6", Rules_1_5_to_1_6),
             ("1.6", "1.7", Rules_1_6_to_1_7),
@@ -459,58 +483,91 @@ namespace SDFormat
         public static List<SdfError> ConvertToLatest(Element sdfRoot) =>
             Convert(sdfRoot, SdfDocument.DefaultVersion);
 
-        /// <summary>Convert an `&lt;sdf&gt;` Element tree in-place up to the given target version.</summary>
+        /// <summary>
+        /// Convert an `&lt;sdf&gt;` Element tree in-place up to the given target version.
+        /// An unknown original version, a missing version attribute, or a target that cannot
+        /// be reached from the original version is reported as an error and leaves the tree
+        /// untouched.
+        /// </summary>
         public static List<SdfError> Convert(Element sdfRoot, string toVersion)
         {
+            if (sdfRoot == null) throw new ArgumentNullException(nameof(sdfRoot));
+            if (toVersion == null) throw new ArgumentNullException(nameof(toVersion));
+
             var errors = new List<SdfError>();
 
+            // Not an SDF document (e.g. a bare fragment): nothing to convert.
             if (sdfRoot.Name != "sdf") return errors;
 
             var versionAttr = sdfRoot.GetAttribute("version");
-            if (versionAttr == null) return errors;
+            if (versionAttr == null)
+            {
+                errors.Add(new SdfError(ErrorCode.ConversionError,
+                    "Unable to determine original SDF version"));
+                return errors;
+            }
 
             string origVersion = versionAttr.GetAsString();
             if (origVersion == toVersion) return errors;
 
-            // Stamp the target version immediately, mirroring upstream behavior.
-            versionAttr.SetFromString(toVersion);
-
-            string cur = origVersion;
-            bool started = false;
-            foreach (var (from, to, ruleXml) in VersionChain)
+            // Locate the first step to run and the last one, before touching anything.
+            int first = -1;
+            int last = -1;
+            for (int i = 0; i < VersionChain.Length; i++)
             {
-                if (!started)
-                {
-                    if (from != cur) continue;
-                    started = true;
-                }
-
-                if (ruleXml != null)
-                {
-                    var (ruleRoot, parseErrors) = new SdfParser().Parse(ruleXml);
-                    errors.AddRange(parseErrors);
-                    if (ruleRoot != null)
-                        ConvertImpl(sdfRoot, ruleRoot, errors);
-                }
-
-                cur = to;
-                if (cur == toVersion) break;
+                if (first < 0 && VersionChain[i].From == origVersion) first = i;
+                if (VersionChain[i].To == toVersion) last = i;
             }
 
-            if (cur != toVersion)
+            if (first < 0 || last < first)
             {
                 errors.Add(new SdfError(ErrorCode.ConversionError,
                     $"Unable to convert from SDF version {origVersion} to {toVersion}"));
+                return errors;
+            }
+
+            // Stamp the target version before converting, mirroring upstream behavior.
+            versionAttr.SetFromString(toVersion);
+
+            for (int i = first; i <= last; i++)
+            {
+                var ruleXml = VersionChain[i].RuleXml;
+                if (ruleXml == null) continue;
+
+                var (ruleRoot, parseErrors) = new SdfParser().Parse(ruleXml);
+                errors.AddRange(parseErrors);
+                if (ruleRoot != null)
+                    ConvertImpl(sdfRoot, ruleRoot, null, errors);
             }
 
             return errors;
         }
 
+        /// <summary>
+        /// Apply an arbitrary conversion document (a root `&lt;convert&gt;` element holding
+        /// rename/move/copy/map/add/remove/remove_empty/unflatten operations and nested
+        /// `&lt;convert name=...&gt;` / `&lt;convert descendant_name=...&gt;` blocks) to
+        /// <paramref name="elem"/> in-place. This is the equivalent of upstream's
+        /// <c>Converter::Convert(errors, doc, convertDoc, config)</c>.
+        /// The root convert element's own attributes are not matched against
+        /// <paramref name="elem"/>; its operations apply directly to it.
+        /// With <c>WarningsPolicy == Err</c>, `&lt;deprecated&gt;` entries are reported as errors.
+        /// </summary>
+        public static List<SdfError> Convert(Element elem, Element convertRoot, ParserConfig? config = null)
+        {
+            if (elem == null) throw new ArgumentNullException(nameof(elem));
+            if (convertRoot == null) throw new ArgumentNullException(nameof(convertRoot));
+
+            var errors = new List<SdfError>();
+            ConvertImpl(elem, convertRoot, config, errors);
+            return errors;
+        }
+
         // ---- Core recursive engine ----
 
-        private static void ConvertImpl(Element elem, Element convertElem, List<SdfError> errors)
+        private static void ConvertImpl(Element elem, Element convertElem, ParserConfig? config, List<SdfError> errors)
         {
-            CheckDeprecation(elem, convertElem, errors);
+            CheckDeprecation(elem, convertElem, config, errors);
 
             // Pass 1: recurse into nested <convert> blocks first.
             var nested = convertElem.FindElement("convert");
@@ -523,14 +580,13 @@ namespace SDFormat
                     var e = elem.FindElement(name);
                     while (e != null)
                     {
-                        ConvertImpl(e, nested, errors);
+                        ConvertImpl(e, nested, config, errors);
                         e = e.GetNextElement(name);
                     }
                 }
 
-                var descAttr = nested.GetAttribute("descendant_name");
-                if (descAttr != null)
-                    ConvertDescendantsImpl(elem, nested, errors);
+                if (nested.GetAttribute("descendant_name") != null)
+                    ConvertDescendantsImpl(elem, nested, config, errors);
 
                 nested = nested.GetNextElement("convert");
             }
@@ -540,18 +596,17 @@ namespace SDFormat
             {
                 switch (op.Name)
                 {
-                    case "convert":
-                    case "deprecated":
-                        break; // handled above / by CheckDeprecation
+                    case "convert": break; // handled above
                     case "rename": Rename(elem, op, errors); break;
-                    case "copy": Move(elem, op, copy: true, errors); break;
-                    case "move": Move(elem, op, copy: false, errors); break;
+                    case "copy": Move(elem, op, true, errors); break;
+                    case "move": Move(elem, op, false, errors); break;
                     case "map": Map(elem, op, errors); break;
                     case "add": Add(elem, op, errors); break;
-                    case "remove": Remove(elem, op, onlyEmpty: false, errors); break;
-                    case "remove_empty": Remove(elem, op, onlyEmpty: true, errors); break;
+                    case "remove": Remove(elem, op, false, errors); break;
+                    case "remove_empty": Remove(elem, op, true, errors); break;
                     case "unflatten": Unflatten(elem, errors); break;
                     default:
+                        // Note: like upstream, <deprecated> is not exempt here.
                         errors.Add(new SdfError(ErrorCode.ConversionError,
                             $"Unknown convert element[{op.Name}]"));
                         break;
@@ -559,7 +614,7 @@ namespace SDFormat
             }
         }
 
-        private static void ConvertDescendantsImpl(Element elem, Element convertElem, List<SdfError> errors)
+        private static void ConvertDescendantsImpl(Element elem, Element convertElem, ParserConfig? config, List<SdfError> errors)
         {
             var descAttr = convertElem.GetAttribute("descendant_name");
             if (descAttr == null) return;
@@ -570,43 +625,121 @@ namespace SDFormat
             foreach (var child in elem.Children.ToList())
             {
                 if (child.Name == descendantName)
-                    ConvertImpl(child, convertElem, errors);
-                ConvertDescendantsImpl(child, convertElem, errors);
+                    ConvertImpl(child, convertElem, config, errors);
+                ConvertDescendantsImpl(child, convertElem, config, errors);
             }
         }
 
-        private static void CheckDeprecation(Element elem, Element convertElem, List<SdfError> errors)
+        private static void CheckDeprecation(Element elem, Element convertElem, ParserConfig? config, List<SdfError> errors)
         {
             var deprecated = convertElem.FindElement("deprecated");
             while (deprecated != null)
             {
-                string? path = deprecated.Value?.GetAsString();
-                if (!string.IsNullOrEmpty(path))
+                // Mirrors upstream: the path is walked only to print what was found; the
+                // warning itself is emitted for every <deprecated> entry.
+                string path = deprecated.Value?.GetAsString() ?? string.Empty;
+                var tokens = path.Split('/');
+
+                bool found = false;
+                var current = elem;
+                var stream = new StringBuilder();
+                string prefix = string.Empty;
+                for (int i = 0; i < tokens.Length && !found; i++)
                 {
-                    errors.Add(new SdfError(ErrorCode.VersionDeprecated,
-                        $"'{path}' is deprecated in this element."));
+                    var child = current.FindElement(tokens[i]);
+                    if (child != null)
+                    {
+                        if (stream.Length != 0)
+                        {
+                            stream.Append(">\n");
+                            prefix += "  ";
+                        }
+                        stream.Append(prefix).Append('<').Append(tokens[i]);
+                        current = child;
+                    }
+                    else
+                    {
+                        var attr = current.GetAttribute(tokens[i]);
+                        if (attr != null)
+                        {
+                            stream.Append(' ').Append(tokens[i]).Append("='").Append(attr.GetAsString()).Append('\'');
+                            found = true;
+                        }
+                    }
                 }
+
+                // Upstream routes this through ParserConfig::WarningsPolicy: only the ERR
+                // policy surfaces it in the error list (WARN/LOG only print there).
+                if (config != null && config.WarningsPolicy == EnforcementPolicy.Err)
+                {
+                    errors.Add(new SdfError(ErrorCode.Warning,
+                        "Deprecated SDF Values in original file: \n" + stream + "\n"));
+                }
+
                 deprecated = deprecated.GetNextElement("deprecated");
             }
         }
 
-        // ---- Value resolution helper (mirrors upstream Converter::GetValue) ----
+        // ---- Small tree helpers ----
 
+        // Text of an element, or null when it has none (tinyxml2's GetText()).
+        private static string? TextOf(Element e)
+        {
+            string? text = e.Value?.GetAsString();
+            return string.IsNullOrEmpty(text) ? null : text;
+        }
+
+        // Value resolution (mirrors upstream Converter::GetValue).
         private static string? GetValue(string? elementName, string? attributeName, Element elem)
         {
-            if (!string.IsNullOrEmpty(elementName))
+            if (elementName != null)
             {
                 var child = elem.FindElement(elementName);
                 if (child == null) return null;
-                if (!string.IsNullOrEmpty(attributeName))
+                if (attributeName != null)
                     return child.GetAttribute(attributeName)?.GetAsString();
-                return child.Value?.GetAsString();
+                return TextOf(child);
             }
 
-            if (!string.IsNullOrEmpty(attributeName))
+            if (attributeName != null)
                 return elem.GetAttribute(attributeName)?.GetAsString();
 
             return null;
+        }
+
+        private static void SetAttribute(Element elem, string name, string value)
+        {
+            var attr = elem.GetAttribute(name);
+            if (attr == null)
+            {
+                elem.AddAttribute(name, "string", "", false);
+                attr = elem.GetAttribute(name)!;
+            }
+            attr.SetFromString(value);
+        }
+
+        private static Element NewTextElement(string name, string value)
+        {
+            var e = new Element { Name = name };
+            e.AddValue("string", "", false);
+            e.Set(value);
+            return e;
+        }
+
+        // Insert `newChild` right after `after` (tinyxml2's InsertAfterChild).
+        private static void InsertAfter(Element parent, Element after, Element newChild)
+        {
+            var tail = new List<Element>();
+            bool seen = false;
+            foreach (var c in parent.Children)
+            {
+                if (seen) tail.Add(c);
+                else if (ReferenceEquals(c, after)) seen = true;
+            }
+
+            foreach (var c in tail) parent.RemoveChild(c);
+            parent.InsertElement(newChild);
+            foreach (var c in tail) parent.InsertElement(c);
         }
 
         // ---- <rename> ----
@@ -614,47 +747,48 @@ namespace SDFormat
         private static void Rename(Element elem, Element renameElem, List<SdfError> errors)
         {
             var fromElem = renameElem.FindElement("from");
-            var toElem = renameElem.FindElement("to");
             if (fromElem == null)
             {
                 errors.Add(new SdfError(ErrorCode.ConversionError, "No 'from' element name specified"));
                 return;
             }
+            var toElem = renameElem.FindElement("to");
+
+            string? fromElemName = fromElem.GetAttribute("element")?.GetAsString();
+            string? fromAttrName = fromElem.GetAttribute("attribute")?.GetAsString();
+
+            string? value = GetValue(fromElemName, fromAttrName, elem);
+            if (value == null) return; // source doesn't exist in this document: silent no-op
 
             string? toElemName = toElem?.GetAttribute("element")?.GetAsString();
-            if (string.IsNullOrEmpty(toElemName))
+            string? toAttrName = toElem?.GetAttribute("attribute")?.GetAsString();
+            if (toElemName == null)
             {
                 errors.Add(new SdfError(ErrorCode.ConversionError, "No 'to' element name specified"));
                 return;
             }
 
-            string? fromElemName = fromElem.GetAttribute("element")?.GetAsString();
-            string? fromAttrName = fromElem.GetAttribute("attribute")?.GetAsString();
-            string? toAttrName = toElem!.GetAttribute("attribute")?.GetAsString();
-
-            string? value = GetValue(fromElemName, fromAttrName, elem);
-            if (value == null) return; // source doesn't exist in this document — silent no-op
-
-            var replacement = new Element { Name = toElemName };
-            if (!string.IsNullOrEmpty(toAttrName))
+            Element replacement;
+            if (toAttrName != null)
             {
-                replacement.AddAttribute(toAttrName, "string", "", false);
-                replacement.GetAttribute(toAttrName)!.SetFromString(value);
+                replacement = new Element { Name = toElemName };
+                SetAttribute(replacement, toAttrName, value);
             }
             else
             {
-                replacement.AddValue("string", "", false);
-                replacement.Set(value);
+                replacement = NewTextElement(toElemName, value);
             }
 
-            if (!string.IsNullOrEmpty(fromElemName))
+            if (fromElemName != null)
             {
                 var oldChild = elem.FindElement(fromElemName);
                 if (oldChild != null)
+                {
+                    InsertAfter(elem, oldChild, replacement);
                     elem.RemoveChild(oldChild);
-                elem.InsertElement(replacement);
+                }
             }
-            else if (!string.IsNullOrEmpty(fromAttrName))
+            else if (fromAttrName != null)
             {
                 elem.RemoveAttribute(fromAttrName);
                 elem.InsertElement(replacement);
@@ -685,18 +819,13 @@ namespace SDFormat
                     errors.Add(new SdfError(ErrorCode.ConversionError, "No 'value' specified in <add>"));
                     return;
                 }
-                elem.AddAttribute(attributeName!, "string", "", false);
-                elem.GetAttribute(attributeName!)!.SetFromString(value);
+                SetAttribute(elem, attributeName!, value);
             }
             else
             {
-                var newElem = new Element { Name = elementName! };
-                if (value != null)
-                {
-                    newElem.AddValue("string", "", false);
-                    newElem.Set(value);
-                }
-                elem.InsertElement(newElem);
+                elem.InsertElement(value != null
+                    ? NewTextElement(elementName!, value)
+                    : new Element { Name = elementName! });
             }
         }
 
@@ -711,15 +840,16 @@ namespace SDFormat
             bool hasAttribute = !string.IsNullOrEmpty(attributeName);
             if (hasElement == hasAttribute)
             {
+                // Upstream words this message for <remove> even when raised by <remove_empty>.
                 errors.Add(new SdfError(ErrorCode.ConversionError,
-                    $"Exactly one 'element' or 'attribute' must be specified in <{removeElem.Name}>"));
+                    "Exactly one 'element' or 'attribute' must be specified in <remove>"));
                 return;
             }
 
             if (hasAttribute)
             {
                 var attr = elem.GetAttribute(attributeName!);
-                if (attr != null && (!onlyEmpty || string.IsNullOrEmpty(attr.GetAsString())))
+                if (attr != null && (!onlyEmpty || attr.GetAsString().Length == 0))
                     elem.RemoveAttribute(attributeName!);
             }
             else
@@ -729,7 +859,7 @@ namespace SDFormat
                 {
                     var next = child.GetNextElement(elementName!);
                     bool isEmpty = child.AttributeCount == 0 && child.Children.Count == 0 &&
-                                   string.IsNullOrEmpty(child.Value?.GetAsString());
+                                   TextOf(child) == null;
                     if (!onlyEmpty || isEmpty)
                         elem.RemoveChild(child);
                     child = next;
@@ -741,111 +871,138 @@ namespace SDFormat
 
         private static void Map(Element elem, Element mapElem, List<SdfError> errors)
         {
-            var fromElem = mapElem.FindElement("from");
-            var toElem = mapElem.FindElement("to");
-            string? fromName = fromElem?.GetAttribute("name")?.GetAsString();
-            string? toName = toElem?.GetAttribute("name")?.GetAsString();
+            var fromConvert = mapElem.FindElement("from");
+            var toConvert = mapElem.FindElement("to");
+            if (fromConvert == null)
+            {
+                errors.Add(new SdfError(ErrorCode.ConversionError,
+                    "<map> element requires a <from> child element."));
+                return;
+            }
+            if (toConvert == null)
+            {
+                errors.Add(new SdfError(ErrorCode.ConversionError,
+                    "<map> element requires a <to> child element."));
+                return;
+            }
 
-            if (fromElem == null || string.IsNullOrEmpty(fromName))
+            string? fromName = fromConvert.GetAttribute("name")?.GetAsString();
+            string? toName = toConvert.GetAttribute("name")?.GetAsString();
+            if (string.IsNullOrEmpty(fromName))
+            {
+                errors.Add(new SdfError(ErrorCode.ConversionError,
+                    "Map: <from> element requires a non-empty name attribute."));
+                return;
+            }
+            if (string.IsNullOrEmpty(toName))
+            {
+                errors.Add(new SdfError(ErrorCode.ConversionError,
+                    "Map: <to> element requires a non-empty name attribute."));
+                return;
+            }
+
+            // Build the from -> to value table. When there are fewer <to> values than
+            // <from> values the last <to> value is reused; for duplicate <from> values the
+            // later entry wins.
+            var fromValueElem = fromConvert.FindElement("value");
+            var toValueElem = toConvert.FindElement("value");
+            if (fromValueElem == null)
+            {
+                errors.Add(new SdfError(ErrorCode.ConversionError,
+                    "Map: <from> element requires at least one <value> element"));
+                return;
+            }
+            if (toValueElem == null)
+            {
+                errors.Add(new SdfError(ErrorCode.ConversionError,
+                    "Map: <to> element requires at least one <value> element."));
+                return;
+            }
+
+            var valueMap = new Dictionary<string, string>();
+            while (true)
+            {
+                string? fromText = TextOf(fromValueElem);
+                string? toText = TextOf(toValueElem);
+                if (fromText == null)
+                {
+                    errors.Add(new SdfError(ErrorCode.ConversionError, "Map: from value must not be empty."));
+                    return;
+                }
+                if (toText == null)
+                {
+                    errors.Add(new SdfError(ErrorCode.ConversionError, "Map: to value must not be empty."));
+                    return;
+                }
+                valueMap[fromText] = toText;
+
+                var nextFrom = fromValueElem.GetNextElement("value");
+                if (nextFrom == null) break;
+                fromValueElem = nextFrom;
+                toValueElem = toValueElem.GetNextElement("value") ?? toValueElem;
+            }
+
+            // Resolve the 'from' path ("/"-separated; the leaf may be "@attribute").
+            var fromTokens = fromName!.Split('/');
+            var fromParent = elem;
+            for (int i = 0; i < fromTokens.Length - 1; i++)
+            {
+                var next = fromParent.FindElement(fromTokens[i]);
+                if (next == null) return; // path not present in this document: silent no-op
+                fromParent = next;
+            }
+
+            string fromLeaf = fromTokens[fromTokens.Length - 1];
+            if (fromLeaf.Length == 0 || fromLeaf == "@")
             {
                 errors.Add(new SdfError(ErrorCode.ConversionError, "Map: <from> has invalid name attribute"));
                 return;
             }
-            if (toElem == null || string.IsNullOrEmpty(toName))
+
+            string? fromValue = fromLeaf[0] == '@'
+                ? GetValue(null, fromLeaf.Substring(1), fromParent)
+                : GetValue(fromLeaf, null, fromParent);
+            if (fromValue == null || !valueMap.TryGetValue(fromValue, out var toValue))
+                return; // no match, no message
+
+            // Validate the 'to' path before creating anything.
+            var toTokens = toName!.Split('/');
+            string toLeaf = toTokens[toTokens.Length - 1];
+            bool invalid = toLeaf.Length == 0 || toLeaf == "@";
+            for (int i = 0; i < toTokens.Length - 1 && !invalid; i++)
+                invalid = toTokens[i].Length == 0;
+            if (invalid)
             {
                 errors.Add(new SdfError(ErrorCode.ConversionError, "Map: <to> has invalid name attribute"));
                 return;
             }
 
-            var fromValues = CollectValues(fromElem);
-            var toValues = CollectValues(toElem);
-            if (fromValues.Count == 0 || toValues.Count == 0)
+            var toParent = elem;
+            for (int i = 0; i < toTokens.Length - 1; i++)
             {
-                errors.Add(new SdfError(ErrorCode.ConversionError,
-                    "Map: <from>/<to> must each have at least one <value>"));
-                return;
-            }
-
-            string? current = GetMapValue(elem, fromName!);
-            if (current == null) return;
-
-            for (int i = 0; i < fromValues.Count; i++)
-            {
-                if (current == fromValues[i])
-                {
-                    string toValue = toValues[System.Math.Min(i, toValues.Count - 1)];
-                    SetMapValue(elem, toName!, toValue);
-                    return;
-                }
-            }
-        }
-
-        private static List<string> CollectValues(Element container)
-        {
-            var values = new List<string>();
-            var v = container.FindElement("value");
-            while (v != null)
-            {
-                if (v.Value != null) values.Add(v.Value.GetAsString());
-                v = v.GetNextElement("value");
-            }
-            return values;
-        }
-
-        // "/"-separated path, optional "@attrName" leaf.
-        private static (Element? Parent, string Leaf) ResolveMapPath(Element elem, string path, bool createMissing)
-        {
-            var tokens = path.Split('/');
-            Element current = elem;
-            for (int i = 0; i < tokens.Length - 1; i++)
-            {
-                var next = current.FindElement(tokens[i]);
+                var next = toParent.FindElement(toTokens[i]);
                 if (next == null)
                 {
-                    if (!createMissing) return (null, tokens[^1]);
-                    next = new Element { Name = tokens[i] };
-                    current.InsertElement(next);
+                    next = new Element { Name = toTokens[i] };
+                    toParent.InsertElement(next);
                 }
-                current = next;
+                toParent = next;
             }
-            return (current, tokens[^1]);
-        }
 
-        private static string? GetMapValue(Element elem, string namePath)
-        {
-            var (parent, leaf) = ResolveMapPath(elem, namePath, createMissing: false);
-            if (parent == null) return null;
-            if (leaf.StartsWith('@'))
-                return parent.GetAttribute(leaf.Substring(1))?.GetAsString();
-            return parent.FindElement(leaf)?.Value?.GetAsString();
-        }
-
-        private static void SetMapValue(Element elem, string namePath, string value)
-        {
-            var (parent, leaf) = ResolveMapPath(elem, namePath, createMissing: true);
-            if (parent == null) return;
-
-            if (leaf.StartsWith('@'))
+            if (toLeaf[0] == '@')
             {
-                string attrName = leaf.Substring(1);
-                if (!parent.HasAttribute(attrName))
-                    parent.AddAttribute(attrName, "string", "", false);
-                parent.GetAttribute(attrName)!.SetFromString(value);
+                SetAttribute(toParent, toLeaf.Substring(1), toValue!);
             }
             else
             {
-                var child = parent.FindElement(leaf);
-                if (child == null)
+                var leaf = toParent.FindElement(toLeaf);
+                if (leaf == null)
+                    toParent.InsertElement(NewTextElement(toLeaf, toValue!));
+                else
                 {
-                    child = new Element { Name = leaf };
-                    child.AddValue("string", "", false);
-                    parent.InsertElement(child);
+                    if (leaf.Value == null) leaf.AddValue("string", "", false);
+                    leaf.Set(toValue!);
                 }
-                else if (child.Value == null)
-                {
-                    child.AddValue("string", "", false);
-                }
-                child.Set(value);
             }
         }
 
@@ -853,106 +1010,104 @@ namespace SDFormat
 
         private static void Move(Element elem, Element opElem, bool copy, List<SdfError> errors)
         {
-            var fromElem = opElem.FindElement("from");
-            var toElem = opElem.FindElement("to");
-            if (fromElem == null)
+            var fromConvert = opElem.FindElement("from");
+            var toConvert = opElem.FindElement("to");
+            if (fromConvert == null)
             {
                 errors.Add(new SdfError(ErrorCode.ConversionError, "No 'from' element specified"));
                 return;
             }
-            if (toElem == null)
+            if (toConvert == null)
             {
                 errors.Add(new SdfError(ErrorCode.ConversionError, "No 'to' element specified"));
                 return;
             }
 
-            string? fromElementPath = fromElem.GetAttribute("element")?.GetAsString();
-            string? fromAttrName = fromElem.GetAttribute("attribute")?.GetAsString();
-            string? toElementPath = toElem.GetAttribute("element")?.GetAsString();
-            string? toAttrName = toElem.GetAttribute("attribute")?.GetAsString();
+            string? fromElemStr = fromConvert.GetAttribute("element")?.GetAsString();
+            string? fromAttrStr = fromConvert.GetAttribute("attribute")?.GetAsString();
+            string? toElemStr = toConvert.GetAttribute("element")?.GetAsString();
+            string? toAttrStr = toConvert.GetAttribute("attribute")?.GetAsString();
 
-            if (!string.IsNullOrEmpty(fromElementPath))
+            if (toElemStr == null && toAttrStr == null)
             {
-                var fromTokens = fromElementPath.Split("::");
-                Element? fromParent = elem;
-                for (int i = 0; i < fromTokens.Length - 1; i++)
-                {
-                    fromParent = fromParent!.FindElement(fromTokens[i]);
-                    if (fromParent == null) return; // path doesn't exist — silent no-op
-                }
-                string fromLeafName = fromTokens[^1];
-                var fromLeafElem = fromParent!.FindElement(fromLeafName);
-                if (fromLeafElem == null) return;
+                errors.Add(new SdfError(ErrorCode.ConversionError,
+                    "No 'to' element or attribute specified"));
+                return;
+            }
 
-                if (!string.IsNullOrEmpty(toElementPath))
-                {
-                    var toTokens = toElementPath.Split("::");
-                    int offset = string.IsNullOrEmpty(toAttrName) ? 1 : 0;
-                    Element toParent = elem;
-                    for (int i = 0; i < toTokens.Length - offset; i++)
-                    {
-                        var next = toParent.FindElement(toTokens[i]);
-                        if (next == null)
-                        {
-                            next = new Element { Name = toTokens[i] };
-                            toParent.InsertElement(next);
-                        }
-                        toParent = next;
-                    }
+            // "::"-separated paths; the leaf is the element/attribute being moved.
+            var fromTokens = (fromElemStr ?? fromAttrStr ?? string.Empty).Split(new[] { "::" }, StringSplitOptions.None);
+            var toTokens = (toElemStr ?? toAttrStr)!.Split(new[] { "::" }, StringSplitOptions.None);
 
-                    if (!string.IsNullOrEmpty(toAttrName))
-                    {
-                        string? value = fromLeafElem.Value?.GetAsString();
-                        if (value != null)
-                        {
-                            if (!toParent.HasAttribute(toAttrName))
-                                toParent.AddAttribute(toAttrName, "string", "", false);
-                            toParent.GetAttribute(toAttrName)!.SetFromString(value);
-                        }
-                    }
-                    else
-                    {
-                        var clone = fromLeafElem.Clone();
-                        clone.Name = toTokens[^1];
-                        toParent.InsertElement(clone);
-                    }
-                }
-                else if (!string.IsNullOrEmpty(toAttrName))
+            var fromParent = elem;
+            for (int i = 0; i < fromTokens.Length - 1; i++)
+            {
+                var next = fromParent.FindElement(fromTokens[i]);
+                if (next == null) return; // path not present in this document: silent no-op
+                fromParent = next;
+            }
+            string fromName = fromTokens[fromTokens.Length - 1];
+
+            // Destination: an element leaf under a path, an attribute on the element
+            // named by the whole path (to element + attribute), or an attribute leaf
+            // under a path (to attribute only).
+            bool bothGiven = toElemStr != null && toAttrStr != null;
+            int pathLength = bothGiven ? toTokens.Length : toTokens.Length - 1;
+            for (int i = 0; i < pathLength; i++)
+            {
+                if (toTokens[i].Length == 0) return;
+            }
+
+            // Like upstream, missing destination elements are created even when the
+            // source turns out to be absent.
+            var toParent = elem;
+            for (int i = 0; i < pathLength; i++)
+            {
+                var next = toParent.FindElement(toTokens[i]);
+                if (next == null)
                 {
-                    string? value = fromLeafElem.Value?.GetAsString();
-                    if (value != null)
-                    {
-                        if (!elem.HasAttribute(toAttrName))
-                            elem.AddAttribute(toAttrName, "string", "", false);
-                        elem.GetAttribute(toAttrName)!.SetFromString(value);
-                    }
+                    next = new Element { Name = toTokens[i] };
+                    toParent.InsertElement(next);
+                }
+                toParent = next;
+            }
+            string toLeaf = toTokens[toTokens.Length - 1];
+            string? toAttrName = bothGiven ? toAttrStr : (toElemStr == null ? toLeaf : null);
+
+            if (fromElemStr != null)
+            {
+                var moveFrom = fromParent.FindElement(fromName);
+                if (moveFrom == null) return;
+
+                if (toAttrName == null)
+                {
+                    var clone = moveFrom.Clone();
+                    clone.Name = toLeaf;
+                    toParent.InsertElement(clone);
+                }
+                else
+                {
+                    string? value = TextOf(moveFrom);
+                    if (value == null) return;
+                    SetAttribute(toParent, toAttrName, value);
                 }
 
                 if (!copy)
-                    fromParent!.RemoveChild(fromLeafElem);
+                    fromParent.RemoveChild(moveFrom);
             }
-            else if (!string.IsNullOrEmpty(fromAttrName))
+            else if (fromAttrStr != null)
             {
-                var attr = elem.GetAttribute(fromAttrName);
+                var attr = fromParent.GetAttribute(fromName);
                 if (attr == null) return;
                 string value = attr.GetAsString();
 
-                if (!string.IsNullOrEmpty(toElementPath))
-                {
-                    var newElem = new Element { Name = toElementPath };
-                    newElem.AddValue("string", "", false);
-                    newElem.Set(value);
-                    elem.InsertElement(newElem);
-                }
-                else if (!string.IsNullOrEmpty(toAttrName))
-                {
-                    if (!elem.HasAttribute(toAttrName))
-                        elem.AddAttribute(toAttrName, "string", "", false);
-                    elem.GetAttribute(toAttrName)!.SetFromString(value);
-                }
+                if (toAttrName == null)
+                    toParent.InsertElement(NewTextElement(toLeaf, value));
+                else
+                    SetAttribute(toParent, toAttrName, value);
 
                 if (!copy)
-                    elem.RemoveAttribute(fromAttrName);
+                    fromParent.RemoveAttribute(fromName);
             }
         }
 
@@ -960,16 +1115,21 @@ namespace SDFormat
         // Reconstructs "::"-flattened submodel names (e.g. "A::B::link") back
         // into real nested <model> elements. The one genuinely non-declarative
         // operation in this DSL; ported function-for-function from upstream
-        // Converter::Unflatten / FindNewModelElements / UpdatePose. Deviates
-        // from upstream in two ways: SDF_ASSERT invariant violations become
-        // recoverable SdfErrors instead of hard aborts, and exact sibling
-        // ordering of synthesized elements is not preserved (irrelevant here,
-        // since this codebase always looks up children by name, not position).
+        // Converter::Unflatten / FindNewModelElements / UpdatePose. Deviations
+        // from upstream: SDF_ASSERT invariant violations become recoverable
+        // SdfErrors instead of thrown exceptions, and a name only counts as being
+        // inside a new model when it starts with "<model>::" (upstream compares the bare
+        // model name as a prefix, which mis-nests e.g. a link "wheel_left" next to a
+        // flattened "wheel::link" and throws std::out_of_range for names shorter than the
+        // prefix).
 
         private static bool IsNotFlattenedElement(string name) => !FlattenableTags.Contains(name);
 
-        private static bool StartsWithPrefix(string value, string prefix) =>
-            value.Length >= prefix.Length && value.Substring(0, prefix.Length) == prefix;
+        // True when `value` starts with "<modelName>::".
+        private static bool StartsWithModelPrefix(string value, string modelName) =>
+            value.Length >= modelName.Length + 2 &&
+            string.CompareOrdinal(value, 0, modelName, 0, modelName.Length) == 0 &&
+            value[modelName.Length] == ':' && value[modelName.Length + 1] == ':';
 
         private static void UpdatePose(Element elem, int childNameIdx, string modelName, List<SdfError> errors)
         {
@@ -978,7 +1138,7 @@ namespace SDFormat
             if (relTo != null)
             {
                 string poseRelTo = relTo.GetAsString();
-                if (StartsWithPrefix(poseRelTo, modelName))
+                if (StartsWithModelPrefix(poseRelTo, modelName))
                     relTo.SetFromString(poseRelTo.Substring(childNameIdx));
                 else
                     errors.Add(new SdfError(ErrorCode.ConversionError,
@@ -996,6 +1156,7 @@ namespace SDFormat
             var child = elem.GetFirstElement();
             while (child != null)
             {
+                // Stop once the first newly created model is reached.
                 if (ReferenceEquals(child, firstUnflatModel)) break;
 
                 var next = child.GetNextElement();
@@ -1011,9 +1172,15 @@ namespace SDFormat
                 int found = attrName.IndexOf("::", StringComparison.Ordinal);
                 if (found < 0)
                 {
+                    // Like upstream: recurse into the first plain model and stop scanning.
                     if (child.Name == "model")
+                    {
                         Unflatten(child, errors);
-                    break;
+                        break;
+                    }
+
+                    child = next;
+                    continue;
                 }
 
                 string newModelName = attrName.Substring(0, found);
@@ -1025,6 +1192,8 @@ namespace SDFormat
                 {
                     Unflatten(newModel, errors);
                     elem.InsertElement(newModel);
+
+                    // The new model was appended; rescan from the top.
                     next = elem.GetFirstElement();
                     firstUnflatModel ??= newModel;
                 }
@@ -1044,8 +1213,10 @@ namespace SDFormat
                 var next = child.GetNextElement();
                 string elemName = child.Name;
                 string elemAttrName = child.GetAttribute("name")?.GetAsString() ?? "";
-                bool prefixMatch = StartsWithPrefix(elemAttrName, newModelName);
+                bool prefixMatch = StartsWithModelPrefix(elemAttrName, newModelName);
 
+                // A <gripper> name may or may not be prefixed while its children are, so
+                // it is never skipped here.
                 if ((elemAttrName.Length == 0 || !prefixMatch || IsNotFlattenedElement(elemName))
                     && elemName != "gripper")
                 {
@@ -1060,9 +1231,10 @@ namespace SDFormat
                     child.GetAttribute("name")!.SetFromString(childAttrName);
                 }
 
+                // Strip the new model prefix from //pose/@relative_to.
                 var poseElem = child.FindElement("pose");
                 var poseRelToAttr = poseElem?.GetAttribute("relative_to");
-                if (poseRelToAttr != null && StartsWithPrefix(poseRelToAttr.GetAsString(), newModelName))
+                if (poseRelToAttr != null && StartsWithModelPrefix(poseRelToAttr.GetAsString(), newModelName))
                     poseRelToAttr.SetFromString(poseRelToAttr.GetAsString().Substring(childNameIdx));
 
                 bool alreadyMoved = false;
@@ -1073,15 +1245,15 @@ namespace SDFormat
                     if (attachedToAttr != null)
                     {
                         string attachedTo = attachedToAttr.GetAsString();
-                        if (StartsWithPrefix(attachedTo, newModelName))
+                        if (StartsWithModelPrefix(attachedTo, newModelName))
                         {
                             attachedTo = attachedTo.Substring(childNameIdx);
                             attachedToAttr.SetFromString(attachedTo);
 
+                            // <frame name="M::__model__"> becomes the model's canonical_link/pose.
                             if (childAttrName == "__model__")
                             {
-                                newModel.AddAttribute("canonical_link", "string", "", false);
-                                newModel.GetAttribute("canonical_link")!.SetFromString(attachedTo);
+                                SetAttribute(newModel, "canonical_link", attachedTo);
 
                                 elem.RemoveChild(child);
                                 if (poseElem != null)
@@ -1101,53 +1273,13 @@ namespace SDFormat
                 }
                 else if (elemName == "link")
                 {
+                    // Strip the prefix from every //link/<element>/pose/@relative_to.
                     foreach (var e in child.Children.ToList())
                         UpdatePose(e, childNameIdx, newModelName, errors);
                 }
                 else if (elemName == "joint")
                 {
-                    var parentElem = child.FindElement("parent");
-                    if (parentElem?.Value != null)
-                    {
-                        string text = parentElem.Value.GetAsString();
-                        if (StartsWithPrefix(text, newModelName))
-                            parentElem.Set(text.Substring(childNameIdx));
-                        else
-                            errors.Add(new SdfError(ErrorCode.ConversionError,
-                                $"Joint's <parent> value does not start with {newModelName}"));
-                    }
-
-                    var childElem = child.FindElement("child");
-                    if (childElem?.Value != null)
-                    {
-                        string text = childElem.Value.GetAsString();
-                        if (StartsWithPrefix(text, newModelName))
-                            childElem.Set(text.Substring(childNameIdx));
-                        else
-                            errors.Add(new SdfError(ErrorCode.ConversionError,
-                                $"Joint's <child> value does not start with {newModelName}"));
-                    }
-
-                    foreach (var axisName in new[] { "axis", "axis2" })
-                    {
-                        var expressedIn = child.FindElement(axisName)?.FindElement("xyz")?.GetAttribute("expressed_in");
-                        if (expressedIn != null)
-                        {
-                            string ei = expressedIn.GetAsString();
-                            if (StartsWithPrefix(ei, newModelName))
-                                expressedIn.SetFromString(ei.Substring(childNameIdx));
-                            else
-                                errors.Add(new SdfError(ErrorCode.ConversionError,
-                                    $"<xyz>'s attribute 'expressed_in' does not start with {newModelName}"));
-                        }
-                    }
-
-                    var sensor = child.FindElement("sensor");
-                    while (sensor != null)
-                    {
-                        UpdatePose(sensor, childNameIdx, newModelName, errors);
-                        sensor = sensor.GetNextElement("sensor");
-                    }
+                    StripJointPrefixes(child, childNameIdx, newModelName, errors);
                 }
                 else if (elemName == "gripper")
                 {
@@ -1155,10 +1287,10 @@ namespace SDFormat
                     var gLink = child.FindElement("gripper_link");
                     while (gLink != null)
                     {
-                        if (gLink.Value != null)
+                        string? text = TextOf(gLink);
+                        if (text != null)
                         {
-                            string text = gLink.Value.GetAsString();
-                            if (!StartsWithPrefix(text, newModelName))
+                            if (!StartsWithModelPrefix(text, newModelName))
                             {
                                 hasPrefix = false;
                                 break;
@@ -1168,6 +1300,7 @@ namespace SDFormat
                         gLink = gLink.GetNextElement("gripper_link");
                     }
 
+                    // A gripper whose links are not in the new model stays where it is.
                     if (!hasPrefix)
                     {
                         child = next;
@@ -1175,11 +1308,11 @@ namespace SDFormat
                     }
 
                     var palmLink = child.FindElement("palm_link");
-                    if (palmLink?.Value != null)
+                    string? palmText = palmLink == null ? null : TextOf(palmLink);
+                    if (palmLink != null && palmText != null)
                     {
-                        string text = palmLink.Value.GetAsString();
-                        if (StartsWithPrefix(text, newModelName))
-                            palmLink.Set(text.Substring(childNameIdx));
+                        if (StartsWithModelPrefix(palmText, newModelName))
+                            palmLink.Set(palmText.Substring(childNameIdx));
                         else
                             errors.Add(new SdfError(ErrorCode.ConversionError,
                                 $"Gripper's <palm_link> value does not start with {newModelName}"));
@@ -1197,6 +1330,45 @@ namespace SDFormat
             }
 
             return unflattenedNewModel;
+        }
+
+        private static void StripJointPrefixes(Element joint, int childNameIdx, string newModelName, List<SdfError> errors)
+        {
+            // //joint/parent and //joint/child
+            foreach (var tag in new[] { "parent", "child" })
+            {
+                var e = joint.FindElement(tag);
+                string? text = e == null ? null : TextOf(e);
+                if (e == null || text == null) continue;
+
+                if (StartsWithModelPrefix(text, newModelName))
+                    e.Set(text.Substring(childNameIdx));
+                else
+                    errors.Add(new SdfError(ErrorCode.ConversionError,
+                        $"Joint's <{tag}> value does not start with {newModelName}"));
+            }
+
+            // //joint/axis/xyz/@expressed_in and //joint/axis2/xyz/@expressed_in
+            foreach (var axisName in new[] { "axis", "axis2" })
+            {
+                var expressedIn = joint.FindElement(axisName)?.FindElement("xyz")?.GetAttribute("expressed_in");
+                if (expressedIn == null) continue;
+
+                string value = expressedIn.GetAsString();
+                if (StartsWithModelPrefix(value, newModelName))
+                    expressedIn.SetFromString(value.Substring(childNameIdx));
+                else
+                    errors.Add(new SdfError(ErrorCode.ConversionError,
+                        $"<xyz>'s attribute 'expressed_in' does not start with {newModelName}"));
+            }
+
+            // //joint/sensor/pose/@relative_to
+            var sensor = joint.FindElement("sensor");
+            while (sensor != null)
+            {
+                UpdatePose(sensor, childNameIdx, newModelName, errors);
+                sensor = sensor.GetNextElement("sensor");
+            }
         }
     }
 }

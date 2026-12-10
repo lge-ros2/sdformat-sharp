@@ -8,6 +8,127 @@ using System;
 namespace SDFormat.Math
 {
     /// <summary>
+    /// Culture-invariant number text that is the same on every runtime.
+    /// </summary>
+    /// <remarks>
+    /// The default double/float formatting and "R" differ between .NET Core 3.0+ (shortest round-trip) and Mono,
+    /// which Unity runs: Mono prints 15 significant digits by default, losing precision (1/3 -> 0.333333333333333),
+    /// and its "R" is not the shortest form (1e15 -> 1E+15, pi -> 3.1415926535897931). This picks the shortest of
+    /// G15/G16/G17 (G6..G9 for float) that parses back to the same value, so both runtimes write the same text and
+    /// the value is never lost. Negative zero is written as "0".
+    /// </remarks>
+    public static class NumberFormat
+    {
+        private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+
+        /// <summary>Shortest of G15/G16/G17 that round-trips; non-finite values as the invariant culture writes them.</summary>
+        public static string Format(double value)
+        {
+            if (value == 0.0) return "0";
+            if (double.IsNaN(value) || double.IsInfinity(value)) return value.ToString(Inv);
+            for (int precision = 15; precision < 17; precision++)
+            {
+                var text = value.ToString(PrecisionFormats[precision], Inv);
+                if (double.TryParse(text, System.Globalization.NumberStyles.Float, Inv, out var back) && back == value)
+                    return text;
+            }
+            return value.ToString("G17", Inv);
+        }
+
+        /// <summary>Shortest of G6..G9 that round-trips as a float.</summary>
+        public static string Format(float value)
+        {
+            if (value == 0f) return "0";
+            if (float.IsNaN(value) || float.IsInfinity(value)) return value.ToString(Inv);
+            // Digits come from the exact double value: Mono's float formatting rounds wrongly at 8 digits
+            // ((float)Math.E -> 2.7182818 instead of 2.7182817).
+            double wide = value;
+            for (int precision = 6; precision < 9; precision++)
+            {
+                var text = wide.ToString(PrecisionFormats[precision], Inv);
+                if (float.TryParse(text, System.Globalization.NumberStyles.Float, Inv, out var back) && back == value)
+                    return text;
+            }
+            return wide.ToString("G9", Inv);
+        }
+
+        /// <summary>
+        /// Culture-invariant double parse that behaves the same on Mono and .NET Core 3.0+: out-of-range text is
+        /// ±infinity (Mono throws), "-0" keeps its sign (Mono drops it), and "inf"/"nan" with an optional sign are
+        /// accepted, as std::stod does.
+        /// </summary>
+        public static bool TryParse(string? text, out double value)
+        {
+            value = 0.0;
+            if (text == null) return false;
+            var t = text.Trim();
+            var negative = t.StartsWith("-", StringComparison.Ordinal);
+            var unsigned = t.StartsWith("-", StringComparison.Ordinal) || t.StartsWith("+", StringComparison.Ordinal)
+                ? t.Substring(1) : t;
+            if (unsigned.Equals("inf", StringComparison.OrdinalIgnoreCase) ||
+                unsigned.Equals("infinity", StringComparison.OrdinalIgnoreCase))
+            {
+                value = negative ? double.NegativeInfinity : double.PositiveInfinity;
+                return true;
+            }
+            if (unsigned.Equals("nan", StringComparison.OrdinalIgnoreCase))
+            {
+                value = double.NaN;
+                return true;
+            }
+            try
+            {
+                value = double.Parse(t, System.Globalization.NumberStyles.Float, Inv);
+            }
+            catch (OverflowException)
+            {
+                value = negative ? double.NegativeInfinity : double.PositiveInfinity;
+                return true;
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
+            if (value == 0.0 && negative) value = -0.0;
+            return true;
+        }
+
+        /// <summary>
+        /// Parse one number token for the vector, quaternion and color parsers: <see cref="TryParse(string?, out double)"/>
+        /// semantics (invariant, no thousands separators, overflow is infinity), <see cref="FormatException"/> otherwise.
+        /// </summary>
+        internal static double ParseToken(string token)
+        {
+            if (!TryParse(token, out var value))
+                throw new FormatException($"'{token}' is not a number");
+            return value;
+        }
+
+        /// <summary>As <see cref="ParseToken"/>, for float components (parsed directly, not via double, to avoid double rounding).</summary>
+        internal static float ParseFloatToken(string token)
+        {
+            if (float.TryParse(token, System.Globalization.NumberStyles.Float, Inv, out var f))
+                return f == 0f && token.TrimStart().StartsWith("-", StringComparison.Ordinal) ? -0f : f;
+            return (float)ParseToken(token);
+        }
+
+        /// <summary>Split on any white space (spaces, tabs, line breaks), dropping empty entries.</summary>
+        internal static string[] SplitWhiteSpace(string text) =>
+            text.Split(Array.Empty<char>(), StringSplitOptions.RemoveEmptyEntries);
+
+        /// <summary>
+        /// Hash of a double in which 0.0 and -0.0 agree, as <c>==</c> does (Mono hashes the bits, .NET Core normalizes).
+        /// </summary>
+        internal static int Hash(double value) => (value + 0.0).GetHashCode();
+
+        private static readonly string[] PrecisionFormats =
+        {
+            "G0", "G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9",
+            "G10", "G11", "G12", "G13", "G14", "G15", "G16", "G17",
+        };
+    }
+
+    /// <summary>
     /// An RGBA color with float components [0, 1]. Replaces gz::math::Color.
     /// </summary>
     public struct Color : IEquatable<Color>
@@ -31,16 +152,16 @@ namespace SDFormat.Math
         public bool Equals(Color other) =>
             R == other.R && G == other.G && B == other.B && A == other.A;
         public override bool Equals(object? obj) => obj is Color c && Equals(c);
-        public override int GetHashCode() => HashCode.Combine(R, G, B, A);
-        public override string ToString() => System.FormattableString.Invariant($"{R} {G} {B} {A}");
+        public override int GetHashCode() => HashCode.Combine(R + 0f, G + 0f, B + 0f, A + 0f);
+        public override string ToString() => $"{NumberFormat.Format(R)} {NumberFormat.Format(G)} {NumberFormat.Format(B)} {NumberFormat.Format(A)}";
 
         public static Color Parse(string s)
         {
-            var parts = s.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            var parts = NumberFormat.SplitWhiteSpace(s);
             if (parts.Length < 3)
                 throw new FormatException($"Cannot parse Color from '{s}'");
-            float a = parts.Length >= 4 ? float.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture) : 1f;
-            return new Color(float.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture), a);
+            float a = parts.Length >= 4 ? NumberFormat.ParseFloatToken(parts[3]) : 1f;
+            return new Color(NumberFormat.ParseFloatToken(parts[0]), NumberFormat.ParseFloatToken(parts[1]), NumberFormat.ParseFloatToken(parts[2]), a);
         }
     }
 
@@ -72,9 +193,9 @@ namespace SDFormat.Math
 
         public bool Equals(Angle other) => Radians == other.Radians;
         public override bool Equals(object? obj) => obj is Angle a && Equals(a);
-        public override int GetHashCode() => Radians.GetHashCode();
+        public override int GetHashCode() => NumberFormat.Hash(Radians);
         public int CompareTo(Angle other) => Radians.CompareTo(other.Radians);
-        public override string ToString() => System.FormattableString.Invariant($"{Radians}");
+        public override string ToString() => NumberFormat.Format(Radians);
     }
 
     /// <summary>
@@ -97,8 +218,8 @@ namespace SDFormat.Math
 
         public bool Equals(Temperature other) => Kelvin == other.Kelvin;
         public override bool Equals(object? obj) => obj is Temperature t && Equals(t);
-        public override int GetHashCode() => Kelvin.GetHashCode();
-        public override string ToString() => System.FormattableString.Invariant($"{Kelvin}");
+        public override int GetHashCode() => NumberFormat.Hash(Kelvin);
+        public override string ToString() => NumberFormat.Format(Kelvin);
     }
 
     /// <summary>

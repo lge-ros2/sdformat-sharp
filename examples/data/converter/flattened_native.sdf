@@ -1,0 +1,47 @@
+<?xml version="1.0" ?>
+<!-- The same world as flattened_v1_7.sdf, written natively in SDF 1.12. -->
+<sdf version="1.12">
+  <world name="converter_flattened">
+    <model name="robot">
+      <link name="chassis">
+        <inertial>
+          <pose>0 0 0.1 0 0 0</pose>
+          <mass>5</mass>
+        </inertial>
+      </link>
+      <joint name="mount" type="fixed">
+        <parent>chassis</parent>
+        <child>arm::shoulder_link</child>
+      </joint>
+      <model name="arm" canonical_link="shoulder_link">
+        <pose>0 0 0.5 0 0 0</pose>
+        <frame name="wrist" attached_to="hand::palm">
+          <pose relative_to="__model__">0 0 1 0 0 0</pose>
+        </frame>
+        <link name="shoulder_link">
+          <pose relative_to="wrist">0 0 0 0 0 0</pose>
+        </link>
+        <joint name="wrist_joint" type="fixed">
+          <parent>shoulder_link</parent>
+          <child>hand::palm</child>
+        </joint>
+        <model name="hand">
+          <frame name="grip_frame" attached_to="palm"/>
+          <link name="palm">
+            <pose relative_to="__model__">0 0 0 0 0 0</pose>
+          </link>
+          <link name="finger">
+            <pose relative_to="palm">0 0.1 0 0 0 0</pose>
+          </link>
+          <joint name="finger_joint" type="revolute">
+            <parent>palm</parent>
+            <child>finger</child>
+            <axis>
+              <xyz expressed_in="grip_frame">0 0 1</xyz>
+            </axis>
+          </joint>
+        </model>
+      </model>
+    </model>
+  </world>
+</sdf>

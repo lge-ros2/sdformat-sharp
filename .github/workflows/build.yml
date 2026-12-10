@@ -36,6 +36,33 @@ jobs:
             exit 1
           fi
 
+  # Unity compiles the package sources and runs them on Mono, but the tests only run on .NET. This runs the same
+  # workload (the examples/data files, number formatting/parsing probes, de-DE and tr-TR cultures) on the
+  # netstandard2.1 build under Mono and under .NET 8 and requires byte-identical output. See tools/RuntimeParity.
+  runtime-parity:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: Mono
+        # The runner image may already ship Mono; install it only when mono or its C# compiler is missing.
+        run: |
+          if ! command -v mono >/dev/null || ! command -v csc >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y mono-complete
+          fi
+          mono --version | head -1
+      - name: Runtime parity (Mono vs .NET 8)
+        run: bash tools/RuntimeParity/run.sh
+      - name: Outputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-parity
+          path: tools/RuntimeParity/out/*.txt*
+
   # The checks Unity does on import, without Unity: every asset has a .meta, no .meta is left without its asset,
   # GUIDs are unique, asmdef/package.json parse, and the version is the same everywhere.
   package:
@@ -101,7 +128,7 @@ jobs:
   # other LGE-ROS2 packages: "...git?path=/com.lge-ros2.sdformat#upm/16.1.0".
   release:
     if: github.ref_type == 'tag'
-    needs: [dotnet, package]
+    needs: [dotnet, package, runtime-parity]
     runs-on: ubuntu-22.04
     permissions:
       contents: write

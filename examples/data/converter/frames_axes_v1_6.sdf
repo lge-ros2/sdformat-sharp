@@ -1,0 +1,61 @@
+<?xml version="1.0" ?>
+<!-- SDF 1.6: pose/@frame becomes pose/@relative_to (1.7) on every kind of element,
+     joint/axis/use_parent_model_frame becomes xyz/@expressed_in (1.7). -->
+<sdf version="1.6">
+  <world name="converter_frames_axes">
+    <frame name="anchor">
+      <pose>0 0 0.5 0 0 0</pose>
+    </frame>
+    <model name="rig">
+      <pose frame="anchor">1 0 0 0 0 0</pose>
+      <frame name="mount">
+        <pose frame="base">0 0 0.1 0 0 0</pose>
+      </frame>
+      <link name="base">
+        <pose frame="__model__">0 0 0 0 0 0</pose>
+        <visual name="v">
+          <pose frame="base">0 0 0.2 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1 1 1</size>
+            </box>
+          </geometry>
+        </visual>
+        <collision name="c">
+          <pose frame="mount">0 0 0.3 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1 1 1</size>
+            </box>
+          </geometry>
+        </collision>
+      </link>
+      <link name="tool">
+        <pose frame="base">0 0 1 0 0 0</pose>
+      </link>
+      <link name="spare">
+        <pose>0 0 2 0 0 0</pose>
+      </link>
+      <joint name="j_model_frame" type="universal">
+        <pose frame="tool">0 0 0 0 0 0</pose>
+        <parent>base</parent>
+        <child>tool</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <use_parent_model_frame>true</use_parent_model_frame>
+        </axis>
+        <axis2>
+          <xyz>1 0 0</xyz>
+          <use_parent_model_frame>false</use_parent_model_frame>
+        </axis2>
+      </joint>
+      <joint name="j_plain" type="revolute">
+        <parent>tool</parent>
+        <child>spare</child>
+        <axis>
+          <xyz>0 1 0</xyz>
+        </axis>
+      </joint>
+    </model>
+  </world>
+</sdf>

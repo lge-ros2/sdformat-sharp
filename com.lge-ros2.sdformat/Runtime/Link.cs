@@ -136,8 +136,9 @@ namespace SDFormat
         public int LightCount => Lights.Count;
         public Light? LightByIndex(int index) =>
             index >= 0 && index < Lights.Count ? Lights[index] : null;
-        public bool LightNameExists(string name) =>
-            Lights.Any(l => l.Name == name);
+        public Light? LightByName(string name) =>
+            Lights.FirstOrDefault(l => l.Name == name);
+        public bool LightNameExists(string name) => LightByName(name) != null;
         public bool AddLight(Light light)
         {
             if (LightNameExists(light.Name)) return false;
@@ -145,6 +146,37 @@ namespace SDFormat
             return true;
         }
         public void ClearLights() => Lights.Clear();
+
+        // ---- Particle emitter / projector accessors (kept as raw elements, keyed by their name attribute) ----
+        public int ParticleEmitterCount => ParticleEmitters.Count;
+        public Element? ParticleEmitterByIndex(int index) =>
+            index >= 0 && index < ParticleEmitters.Count ? ParticleEmitters[index] : null;
+        public Element? ParticleEmitterByName(string name) =>
+            ParticleEmitters.FirstOrDefault(e => ElementName(e) == name);
+        public bool ParticleEmitterNameExists(string name) => ParticleEmitterByName(name) != null;
+        public bool AddParticleEmitter(Element emitter)
+        {
+            if (ParticleEmitterNameExists(ElementName(emitter))) return false;
+            ParticleEmitters.Add(emitter);
+            return true;
+        }
+        public void ClearParticleEmitters() => ParticleEmitters.Clear();
+
+        public int ProjectorCount => Projectors.Count;
+        public Element? ProjectorByIndex(int index) =>
+            index >= 0 && index < Projectors.Count ? Projectors[index] : null;
+        public Element? ProjectorByName(string name) =>
+            Projectors.FirstOrDefault(e => ElementName(e) == name);
+        public bool ProjectorNameExists(string name) => ProjectorByName(name) != null;
+        public bool AddProjector(Element projector)
+        {
+            if (ProjectorNameExists(ElementName(projector))) return false;
+            Projectors.Add(projector);
+            return true;
+        }
+        public void ClearProjectors() => Projectors.Clear();
+
+        private static string ElementName(Element e) => e.GetAttribute("name")?.GetAsString() ?? string.Empty;
 
         /// <summary>Element names of the 21 unique fluid added mass entries, in storage order.</summary>
         private static readonly string[] FluidAddedMassNames = {
@@ -166,9 +198,11 @@ namespace SDFormat
             if (nameAttr != null) Name = nameAttr.GetAsString();
 
             var poseElem = sdf.FindElement("pose");
-            if (poseElem?.Value != null)
+            // A <pose relative_to='frame'/> without text is a zero pose in that frame.
+            if (poseElem != null)
             {
-                RawPose = poseElem.Value.Pose3dValue;
+                if (poseElem.Value != null)
+                    RawPose = poseElem.Value.Pose3dValue;
                 var relTo = poseElem.GetAttribute("relative_to");
                 if (relTo != null) PoseRelativeTo = relTo.GetAsString();
             }

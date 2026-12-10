@@ -1,0 +1,176 @@
+<?xml version="1.0" ?>
+<!-- Hand-written CLOiSim-style sample (SDF 1.9): outdoor world with a heightmap terrain (textures and
+     blends), a scene with sky and fog, and a lidar-equipped rover with a revolute2 suspension-style joint.
+     Not a copy of any CLOiSim resource. Asserted by CloisimSampleTests. -->
+<sdf version="1.9">
+  <world name="terrain_world">
+    <scene>
+      <ambient>0.28 0.28 0.28 1</ambient>
+      <background>0.8 0.88 0.96 1</background>
+      <sky>
+        <time>14</time>
+        <sunrise>6</sunrise>
+        <sunset>19</sunset>
+        <clouds>
+          <speed>3</speed>
+          <direction>1.5</direction>
+          <humidity>0.4</humidity>
+          <mean_size>0.6</mean_size>
+          <ambient>0.7 0.7 0.7 1</ambient>
+        </clouds>
+      </sky>
+      <fog>
+        <color>0.75 0.8 0.85 1</color>
+        <type>linear</type>
+        <start>20</start>
+        <end>120</end>
+        <density>0.1</density>
+      </fog>
+    </scene>
+
+    <physics name="terrain_physics" type="dart">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>0.5</real_time_factor>
+    </physics>
+
+    <model name="terrain">
+      <static>true</static>
+      <pose degrees="true">0 0 -0.5 0 0 90</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <heightmap>
+              <uri>file://media/terrain/hills.png</uri>
+              <size>129 129 12</size>
+              <pos>0 0 -1</pos>
+            </heightmap>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <heightmap>
+              <use_terrain_paging>false</use_terrain_paging>
+              <texture>
+                <size>10</size>
+                <diffuse>file://media/terrain/dirt_diffusespecular.png</diffuse>
+                <normal>file://media/terrain/flat_normal.png</normal>
+              </texture>
+              <texture>
+                <size>5</size>
+                <diffuse>file://media/terrain/grass_diffusespecular.png</diffuse>
+                <normal>file://media/terrain/flat_normal.png</normal>
+              </texture>
+              <texture>
+                <size>20</size>
+                <diffuse>file://media/terrain/fungus_diffusespecular.png</diffuse>
+                <normal>file://media/terrain/flat_normal.png</normal>
+              </texture>
+              <blend>
+                <min_height>2</min_height>
+                <fade_dist>5</fade_dist>
+              </blend>
+              <blend>
+                <min_height>4</min_height>
+                <fade_dist>5</fade_dist>
+              </blend>
+              <uri>file://media/terrain/hills.png</uri>
+              <size>129 129 12</size>
+              <pos>0 0 -1</pos>
+            </heightmap>
+          </geometry>
+        </visual>
+      </link>
+    </model>
+
+    <model name="rover">
+      <pose>0 0 1.0 0 0 0</pose>
+      <link name="chassis">
+        <inertial>
+          <mass>20</mass>
+          <inertia>
+            <ixx>0.5</ixx><ixy>0</ixy><ixz>0</ixz>
+            <iyy>0.8</iyy><iyz>0</iyz>
+            <izz>1.0</izz>
+          </inertia>
+        </inertial>
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.8 0.5 0.2</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.8 0.5 0.2</size>
+            </box>
+          </geometry>
+        </visual>
+        <sensor name="livox" type="gpu_lidar">
+          <pose>0.2 0 0.2 0 0 0</pose>
+          <update_rate>10</update_rate>
+          <always_on>true</always_on>
+          <topic>/rover/points</topic>
+          <lidar>
+            <scan>
+              <horizontal>
+                <samples>1800</samples>
+                <resolution>1</resolution>
+                <min_angle>-3.141592653589793</min_angle>
+                <max_angle>3.141592653589793</max_angle>
+              </horizontal>
+              <vertical>
+                <samples>32</samples>
+                <resolution>1</resolution>
+                <min_angle>-0.436332</min_angle>
+                <max_angle>0.261799</max_angle>
+              </vertical>
+            </scan>
+            <range>
+              <min>0.2</min>
+              <max>70</max>
+              <resolution>0.01</resolution>
+            </range>
+            <noise type="gaussian">
+              <mean>0</mean>
+              <stddev>0.02</stddev>
+            </noise>
+          </lidar>
+        </sensor>
+      </link>
+      <link name="swing_arm">
+        <pose relative_to="chassis">-0.4 0 -0.1 0 0 0</pose>
+        <inertial>
+          <mass>1</mass>
+        </inertial>
+        <collision name="collision">
+          <geometry>
+            <cylinder>
+              <radius>0.05</radius>
+              <length>0.3</length>
+            </cylinder>
+          </geometry>
+        </collision>
+      </link>
+      <joint name="swing_joint" type="revolute2">
+        <parent>chassis</parent>
+        <child>swing_arm</child>
+        <axis>
+          <xyz>0 1 0</xyz>
+          <limit>
+            <lower>-0.5</lower>
+            <upper>0.5</upper>
+          </limit>
+        </axis>
+        <axis2>
+          <xyz>1 0 0</xyz>
+          <limit>
+            <lower>-0.25</lower>
+            <upper>0.25</upper>
+          </limit>
+        </axis2>
+      </joint>
+    </model>
+  </world>
+</sdf>

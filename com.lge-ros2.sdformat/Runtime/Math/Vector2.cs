@@ -40,15 +40,15 @@ namespace SDFormat.Math
 
         public bool Equals(Vector2d other) => X == other.X && Y == other.Y;
         public override bool Equals(object? obj) => obj is Vector2d v && Equals(v);
-        public override int GetHashCode() => HashCode.Combine(X, Y);
-        public override string ToString() => System.FormattableString.Invariant($"{X} {Y}");
+        public override int GetHashCode() => HashCode.Combine(X + 0.0, Y + 0.0);
+        public override string ToString() => $"{NumberFormat.Format(X)} {NumberFormat.Format(Y)}";
 
         public static Vector2d Parse(string s)
         {
-            var parts = s.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            var parts = NumberFormat.SplitWhiteSpace(s);
             if (parts.Length < 2)
                 throw new FormatException($"Cannot parse Vector2d from '{s}'");
-            return new Vector2d(double.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture));
+            return new Vector2d(NumberFormat.ParseToken(parts[0]), NumberFormat.ParseToken(parts[1]));
         }
     }
 

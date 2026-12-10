@@ -1,0 +1,40 @@
+<?xml version="1.0" ?>
+<!-- The same world as actor_axis_v1_4.sdf, written natively in SDF 1.12. -->
+<sdf version="1.12">
+  <world name="converter_actor_axis">
+    <model name="arm">
+      <link name="base"/>
+      <link name="upper_arm"/>
+      <link name="forearm"/>
+      <joint name="shoulder" type="universal">
+        <parent>base</parent>
+        <child>upper_arm</child>
+        <axis>
+          <xyz expressed_in="__model__">0 0 1</xyz>
+        </axis>
+        <axis2>
+          <xyz expressed_in="__model__">1 0 0</xyz>
+        </axis2>
+      </joint>
+      <joint name="elbow" type="revolute">
+        <parent>upper_arm</parent>
+        <child>forearm</child>
+        <axis>
+          <xyz expressed_in="__model__">0 1 0</xyz>
+          <limit>
+            <lower>-1.5</lower>
+            <upper>1.5</upper>
+          </limit>
+        </axis>
+      </joint>
+    </model>
+    <actor name="greeter">
+      <link name="body"/>
+      <static>true</static>
+    </actor>
+    <actor name="walker">
+      <link name="body"/>
+      <static>false</static>
+    </actor>
+  </world>
+</sdf>

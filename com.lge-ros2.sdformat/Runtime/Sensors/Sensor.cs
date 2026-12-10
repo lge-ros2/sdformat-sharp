@@ -1041,7 +1041,10 @@ namespace SDFormat
         }
     }
 
-    /// <summary>NavSat (GPS) sensor properties.</summary>
+    /// <summary>
+    /// NavSat (GPS) sensor properties. Loaded from a <c>&lt;navsat&gt;</c> element, or from the older
+    /// <c>&lt;gps&gt;</c> one, and always written as <c>&lt;navsat&gt;</c>.
+    /// </summary>
     public class NavSatSensor : SdfElement
     {
         public Noise HorizontalPositionNoise { get; set; } = new();
@@ -1219,9 +1222,11 @@ namespace SDFormat
             if (typeAttr != null) SetType(typeAttr.GetAsString());
 
             var poseElem = sdf.FindElement("pose");
-            if (poseElem?.Value != null)
+            // A <pose relative_to='frame'/> without text is a zero pose in that frame.
+            if (poseElem != null)
             {
-                RawPose = poseElem.Value.Pose3dValue;
+                if (poseElem.Value != null)
+                    RawPose = poseElem.Value.Pose3dValue;
                 var relTo = poseElem.GetAttribute("relative_to");
                 if (relTo != null) PoseRelativeTo = relTo.GetAsString();
             }
@@ -1305,11 +1310,15 @@ namespace SDFormat
                         errors.AddRange(AirPressure.Load(sdf.FindElement("air_pressure")!));
                     }
                     break;
+                case SensorType.Gps:
                 case SensorType.NavSat:
-                    if (sdf.HasElement("navsat"))
+                    // libsdformat treats type "gps" as a navsat sensor and reads its data from <navsat> or, in files
+                    // written before the rename, from <gps> (NavSat::Load accepts both element names).
+                    var navSatElem = sdf.FindElement("navsat") ?? sdf.FindElement("gps");
+                    if (navSatElem != null)
                     {
                         NavSat = new NavSatSensor();
-                        errors.AddRange(NavSat.Load(sdf.FindElement("navsat")!));
+                        errors.AddRange(NavSat.Load(navSatElem));
                     }
                     break;
                 case SensorType.AirSpeed:
@@ -1415,7 +1424,9 @@ namespace SDFormat
                 case SensorType.AirPressure:
                     if (AirPressure != null) elem.InsertElement(AirPressure.ToElement());
                     break;
+                case SensorType.Gps:
                 case SensorType.NavSat:
+                    // A "gps" sensor is written with the <navsat> block, as libsdformat does.
                     if (NavSat != null) elem.InsertElement(NavSat.ToElement());
                     break;
                 case SensorType.AirSpeed:

@@ -70,27 +70,32 @@ namespace SDFormat
         /// </summary>
         public static implicit operator bool(SdfError error) => error.HasError;
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Formats the error like upstream's <c>operator&lt;&lt;(ostream, Error)</c>:
+        /// <c>Error Code N: [xmlPath:filePath:Lline]: Msg: message</c>. The bracketed location block is left
+        /// out when there is neither an XML path, a file path nor a line number.
+        /// </summary>
         public override string ToString()
         {
-            var sb = new StringBuilder();
-            sb.Append($"Error Code {(int)Code}: ");
-
-            if (!string.IsNullOrEmpty(Message))
-                sb.Append($"Msg: {Message}");
-
-            if (FilePath != null)
-                sb.Append($" [File: {FilePath}");
-
-            if (LineNumber.HasValue)
-                sb.Append($", Line: {LineNumber.Value}");
-
-            if (FilePath != null)
-                sb.Append(']');
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            var pathInfo = new StringBuilder();
 
             if (XmlPath != null)
-                sb.Append($" [XmlPath: {XmlPath}]");
+                pathInfo.Append(XmlPath);
 
+            if (FilePath != null)
+                pathInfo.Append(':').Append(FilePath);
+
+            if (LineNumber.HasValue)
+                pathInfo.Append(":L").Append(LineNumber.Value.ToString(culture));
+
+            var sb = new StringBuilder();
+            sb.Append("Error Code ").Append(((int)Code).ToString(culture)).Append(": ");
+
+            if (pathInfo.Length > 0)
+                sb.Append('[').Append(pathInfo).Append("]: ");
+
+            sb.Append("Msg: ").Append(Message);
             return sb.ToString();
         }
     }

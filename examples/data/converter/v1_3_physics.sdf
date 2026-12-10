@@ -1,0 +1,28 @@
+<?xml version="1.0" ?>
+<!-- SDF 1.3: physics/update_rate and physics/ode/solver/dt are renamed to
+     real_time_update_rate and max_step_size (1.4). -->
+<sdf version="1.3">
+  <world name="converter_v1_3">
+    <physics type="ode">
+      <update_rate>500</update_rate>
+      <ode>
+        <solver>
+          <type>quick</type>
+          <dt>0.002</dt>
+          <iters>60</iters>
+        </solver>
+      </ode>
+    </physics>
+    <model name="box">
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>1 1 1</size>
+            </box>
+          </geometry>
+        </collision>
+      </link>
+    </model>
+  </world>
+</sdf>

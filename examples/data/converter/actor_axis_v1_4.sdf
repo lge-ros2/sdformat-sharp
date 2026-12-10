@@ -1,0 +1,39 @@
+<?xml version="1.0" ?>
+<!-- SDF 1.4: joint axes get use_parent_model_frame (1.5) which becomes
+     xyz/@expressed_in="__model__" (1.7); actor/@static becomes an element (1.5). -->
+<sdf version="1.4">
+  <world name="converter_actor_axis">
+    <model name="arm">
+      <link name="base"/>
+      <link name="upper_arm"/>
+      <link name="forearm"/>
+      <joint name="shoulder" type="universal">
+        <parent>base</parent>
+        <child>upper_arm</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+        </axis>
+        <axis2>
+          <xyz>1 0 0</xyz>
+        </axis2>
+      </joint>
+      <joint name="elbow" type="revolute">
+        <parent>upper_arm</parent>
+        <child>forearm</child>
+        <axis>
+          <xyz>0 1 0</xyz>
+          <limit>
+            <lower>-1.5</lower>
+            <upper>1.5</upper>
+          </limit>
+        </axis>
+      </joint>
+    </model>
+    <actor name="greeter" static="true">
+      <link name="body"/>
+    </actor>
+    <actor name="walker" static="false">
+      <link name="body"/>
+    </actor>
+  </world>
+</sdf>

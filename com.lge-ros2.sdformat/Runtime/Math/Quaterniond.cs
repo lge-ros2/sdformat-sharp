@@ -51,30 +51,60 @@ namespace SDFormat.Math
             FromEuler(euler.X, euler.Y, euler.Z);
 
         /// <summary>
-        /// Get the Euler angles (roll, pitch, yaw) in radians.
+        /// Below this value of cos(pitch) the rotation is treated as gimbal-locked (pitch = +-pi/2).
+        /// Rounding noise of a unit quaternion is about 1e-16, so the roll/yaw of the regular branch
+        /// (computed from values of that size) is accurate to about 1e-16 / cos(pitch); snapping to the
+        /// gimbal branch costs at most cos(pitch) in the rotation. The two errors are equal at 1e-8.
         /// </summary>
+        private const double GimbalLockThreshold = 1e-8;
+
+        /// <summary>
+        /// Get the Euler angles (roll, pitch, yaw) in radians, the inverse of <see cref="FromEuler(double, double, double)"/>.
+        /// Roll and yaw are in [-pi, pi], pitch in [-pi/2, pi/2]; a non-unit quaternion is normalized first
+        /// and <c>q</c> and <c>-q</c> give the same angles. The result never contains negative zero.
+        /// </summary>
+        /// <remarks>
+        /// Follows gz-math <c>Quaternion::Euler()</c>, including its gimbal-lock branch: when the pitch
+        /// is +-pi/2 only roll - yaw (pitch +pi/2) or roll + yaw (pitch -pi/2) is defined, so roll is
+        /// reported as 0 and the rest goes into yaw. The pitch is computed with atan2 instead of asin so
+        /// that it stays accurate next to +-pi/2, and the gimbal branch also covers rotations that are
+        /// within rounding noise of the pole (a quaternion built from a pitch of exactly pi/2 is not
+        /// exactly on it).
+        /// </remarks>
         public Vector3d ToEuler()
         {
-            // Roll (x-axis rotation)
-            double sinr = 2.0 * (W * X + Y * Z);
-            double cosr = 1.0 - 2.0 * (X * X + Y * Y);
-            double roll = System.Math.Atan2(sinr, cosr);
+            var q = Normalized();
+            double w = q.W, x = q.X, y = q.Y, z = q.Z;
 
-            // Pitch (y-axis rotation)
-            double sinp = 2.0 * (W * Y - Z * X);
-            double pitch;
-            if (System.Math.Abs(sinp) >= 1)
-                pitch = (sinp >= 0 ? 1.0 : -1.0) * (System.Math.PI / 2);
-            else
-                pitch = System.Math.Asin(sinp);
+            // Rotation matrix entries that determine the angles (ZYX convention).
+            double sinp = 2.0 * (w * y - x * z);
+            double r21 = 2.0 * (y * z + w * x);
+            double r22 = w * w - x * x - y * y + z * z;
+            double cosp = System.Math.Sqrt(r21 * r21 + r22 * r22);
 
-            // Yaw (z-axis rotation)
-            double siny = 2.0 * (W * Z + X * Y);
-            double cosy = 1.0 - 2.0 * (Y * Y + Z * Z);
-            double yaw = System.Math.Atan2(siny, cosy);
+            if (cosp < GimbalLockThreshold)
+            {
+                // Canonical hemisphere so that q and -q agree (atan2 of the negated pair differs by pi).
+                if (w < 0 || (w == 0 && x < 0))
+                {
+                    w = -w;
+                    x = -x;
+                }
 
-            return new Vector3d(roll, pitch, yaw);
+                double a = 2.0 * System.Math.Atan2(x, w);
+                return sinp > 0
+                    ? new Vector3d(0.0, System.Math.PI / 2, NoNegativeZero(-a))
+                    : new Vector3d(0.0, -System.Math.PI / 2, NoNegativeZero(a));
+            }
+
+            double roll = System.Math.Atan2(r21, r22);
+            double pitch = System.Math.Atan2(sinp, cosp);
+            double yaw = System.Math.Atan2(2.0 * (x * y + w * z), w * w + x * x - y * y - z * z);
+
+            return new Vector3d(NoNegativeZero(roll), NoNegativeZero(pitch), NoNegativeZero(yaw));
         }
+
+        private static double NoNegativeZero(double value) => value == 0.0 ? 0.0 : value;
 
         public double Length() => System.Math.Sqrt(W * W + X * X + Y * Y + Z * Z);
 
@@ -95,7 +125,8 @@ namespace SDFormat.Math
         }
 
         /// <summary>
-        /// Rotate a vector by this quaternion.
+        /// Rotate a vector by this quaternion: <c>q * v * q^-1</c> as in gz-math, so a quaternion that is not
+        /// of unit length still only rotates (it does not scale).
         /// </summary>
         public Vector3d RotateVector(Vector3d v)
         {
@@ -103,7 +134,13 @@ namespace SDFormat.Math
             var qVec = new Vector3d(q.X, q.Y, q.Z);
             var uv = qVec.Cross(v);
             var uuv = qVec.Cross(uv);
-            return v + 2.0 * (q.W * uv + uuv);
+            var delta = 2.0 * (q.W * uv + uuv);
+            // The expression above is exact for a unit quaternion. Otherwise it is |q|^2 times too large;
+            // unit quaternions (up to rounding noise) keep their bit-identical result.
+            double len2 = q.W * q.W + q.X * q.X + q.Y * q.Y + q.Z * q.Z;
+            if (len2 > 0 && System.Math.Abs(len2 - 1.0) > 1e-12)
+                delta = delta * (1.0 / len2);
+            return v + delta;
         }
 
         public static Quaterniond operator *(Quaterniond a, Quaterniond b)
@@ -121,19 +158,18 @@ namespace SDFormat.Math
         public bool Equals(Quaterniond other) =>
             W == other.W && X == other.X && Y == other.Y && Z == other.Z;
         public override bool Equals(object? obj) => obj is Quaterniond q && Equals(q);
-        public override int GetHashCode() => HashCode.Combine(W, X, Y, Z);
-        public override string ToString() => System.FormattableString.Invariant($"{W} {X} {Y} {Z}");
+        public override int GetHashCode() => HashCode.Combine(W + 0.0, X + 0.0, Y + 0.0, Z + 0.0);
+        public override string ToString() =>
+            NumberFormat.Format(W) + " " + NumberFormat.Format(X) + " " + NumberFormat.Format(Y) + " " + NumberFormat.Format(Z);
 
         public static Quaterniond Parse(string s)
         {
-            var parts = s.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            var parts = NumberFormat.SplitWhiteSpace(s);
             if (parts.Length < 4)
                 throw new FormatException($"Cannot parse Quaterniond from '{s}'");
             return new Quaterniond(
-                double.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture),
-                double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
-                double.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture),
-                double.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture));
+                NumberFormat.ParseToken(parts[0]), NumberFormat.ParseToken(parts[1]),
+                NumberFormat.ParseToken(parts[2]), NumberFormat.ParseToken(parts[3]));
         }
     }
 }
