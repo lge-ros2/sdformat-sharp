@@ -1,0 +1,318 @@
+<?xml version='1.0' ?>
+<!--
+  Round-trip sample for the world area: every field World, its components, states and actors serialize is
+  set to a non-default value. RoundTripTests loads it, writes it back and loads the result again.
+-->
+<sdf version='1.12'>
+  <world name='roundtrip_world'>
+    <gravity>0.1 -0.2 -9.7</gravity>
+    <magnetic_field>1e-5 2e-5 -3e-5</magnetic_field>
+    <wind>
+      <linear_velocity>1.5 -2.5 0.25</linear_velocity>
+    </wind>
+    <audio>
+      <device>alsa:hw0</device>
+    </audio>
+
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>NWU</world_frame_orientation>
+      <latitude_deg>37.5665</latitude_deg>
+      <longitude_deg>126.978</longitude_deg>
+      <elevation>38.5</elevation>
+      <heading_deg>-30.25</heading_deg>
+    </spherical_coordinates>
+
+    <atmosphere type='adiabatic'>
+      <temperature>295.5</temperature>
+      <pressure>100500.5</pressure>
+      <temperature_gradient>-0.0055</temperature_gradient>
+    </atmosphere>
+
+    <scene>
+      <ambient>0.1 0.2 0.3 0.9</ambient>
+      <background>0.5 0.6 0.7 1</background>
+      <grid>false</grid>
+      <origin_visual>false</origin_visual>
+      <shadows>false</shadows>
+      <sky>
+        <time>13.5</time>
+        <sunrise>5.25</sunrise>
+        <sunset>19.75</sunset>
+        <clouds>
+          <speed>1.2</speed>
+          <direction>0.75</direction>
+          <humidity>0.25</humidity>
+          <mean_size>0.125</mean_size>
+          <ambient>0.4 0.5 0.6 1</ambient>
+        </clouds>
+        <cubemap_uri>file://textures/sky.dds</cubemap_uri>
+      </sky>
+      <fog>
+        <color>0.9 0.8 0.7 1</color>
+        <type>linear</type>
+        <start>5.5</start>
+        <end>250</end>
+        <density>0.35</density>
+      </fog>
+    </scene>
+
+    <gui fullscreen='true'>
+      <camera name='overview'>
+        <view_controller>ortho</view_controller>
+        <projection_type>orthographic</projection_type>
+        <track_visual>
+          <name>tracked_model</name>
+          <min_dist>1.5</min_dist>
+          <max_dist>8.5</max_dist>
+          <static>true</static>
+          <use_model_frame>false</use_model_frame>
+          <xyz>-2 1 4</xyz>
+          <inherit_yaw>true</inherit_yaw>
+        </track_visual>
+      </camera>
+      <plugin name='gui_plugin' filename='libGuiPlugin.so'>
+        <topic>/gui/&lt;cmd&gt;</topic>
+      </plugin>
+    </gui>
+
+    <!-- Physics profiles: one per engine, only the bullet one is the default -->
+    <physics name='ode_profile' default='false' type='ode'>
+      <max_step_size>0.002</max_step_size>
+      <real_time_factor>0.5</real_time_factor>
+      <real_time_update_rate>500</real_time_update_rate>
+      <max_contacts>32</max_contacts>
+      <ode>
+        <solver>
+          <type>world</type>
+          <island_threads>4</island_threads>
+          <iters>80</iters>
+          <precon_iters>3</precon_iters>
+          <sor>1.1</sor>
+        </solver>
+        <constraints>
+          <cfm>0.01</cfm>
+          <erp>0.3</erp>
+          <contact_max_correcting_vel>50</contact_max_correcting_vel>
+          <contact_surface_layer>0.002</contact_surface_layer>
+        </constraints>
+      </ode>
+    </physics>
+
+    <physics name='bullet_profile' default='true' type='bullet'>
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>2</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+      <max_contacts>12</max_contacts>
+      <bullet>
+        <solver>
+          <type>pgs</type>
+          <min_step_size>0.0005</min_step_size>
+          <iters>70</iters>
+          <sor>1.2</sor>
+        </solver>
+        <constraints>
+          <cfm>0.02</cfm>
+          <erp>0.4</erp>
+          <contact_surface_layer>0.003</contact_surface_layer>
+          <split_impulse>false</split_impulse>
+          <split_impulse_penetration_threshold>-0.05</split_impulse_penetration_threshold>
+        </constraints>
+      </bullet>
+    </physics>
+
+    <physics name='simbody_profile' default='false' type='simbody'>
+      <max_step_size>0.01</max_step_size>
+      <simbody>
+        <accuracy>0.002</accuracy>
+        <max_transient_velocity>0.05</max_transient_velocity>
+        <contact>
+          <stiffness>2e8</stiffness>
+          <dissipation>50</dissipation>
+          <plastic_coef_restitution>0.3</plastic_coef_restitution>
+          <plastic_impact_velocity>0.7</plastic_impact_velocity>
+          <static_friction>0.8</static_friction>
+          <dynamic_friction>0.6</dynamic_friction>
+          <viscous_friction>0.1</viscous_friction>
+          <override_impact_capture_velocity>0.002</override_impact_capture_velocity>
+          <override_stiction_transition_velocity>0.003</override_stiction_transition_velocity>
+        </contact>
+      </simbody>
+    </physics>
+
+    <physics name='dart_profile' default='false' type='dart'>
+      <dart>
+        <solver>
+          <solver_type>pgs</solver_type>
+        </solver>
+        <collision_detector>bullet</collision_detector>
+      </dart>
+    </physics>
+
+    <!-- A resolved model, so the world holds more than components -->
+    <model name='crate'>
+      <pose>1 2 0.5 0 0 0.5</pose>
+      <link name='box_link'/>
+    </model>
+
+    <actor name='walker'>
+      <pose relative_to='crate'>0.5 -1 0 0 0 1.5</pose>
+      <skin>
+        <filename>model://walker/meshes/skin.dae</filename>
+        <scale>1.25</scale>
+      </skin>
+      <animation name='walk'>
+        <filename>model://walker/meshes/walk.dae</filename>
+        <scale>0.75</scale>
+        <interpolate_x>true</interpolate_x>
+      </animation>
+      <animation name='idle'>
+        <filename>model://walker/meshes/idle.dae</filename>
+      </animation>
+      <script>
+        <loop>false</loop>
+        <delay_start>2.5</delay_start>
+        <auto_start>false</auto_start>
+        <trajectory id='7' type='walk' tension='0.4'>
+          <waypoint>
+            <time>0</time>
+            <pose>0 0 0 0 0 0</pose>
+          </waypoint>
+          <waypoint>
+            <time>1.5</time>
+            <pose>2 3 0 0 0 1.2</pose>
+          </waypoint>
+        </trajectory>
+        <trajectory id='8' type='idle'>
+          <waypoint>
+            <time>4</time>
+            <pose>2 3 0 0 0 1.2</pose>
+          </waypoint>
+        </trajectory>
+      </script>
+      <link name='skeleton_root'/>
+      <joint name='skeleton_joint' type='revolute'>
+        <parent>skeleton_root</parent>
+        <child>skeleton_hand</child>
+      </joint>
+      <link name='skeleton_hand'/>
+      <plugin name='actor_plugin' filename='libActor.so'>
+        <speed unit='m/s'>1.5</speed>
+      </plugin>
+    </actor>
+
+    <road name='ring_road'>
+      <width>6.5</width>
+      <point>0 0 0</point>
+      <point>10 0 0.5</point>
+      <point>20 10 1</point>
+      <material>
+        <ambient>0.2 0.2 0.2 1</ambient>
+        <diffuse>0.4 0.4 0.4 1</diffuse>
+      </material>
+    </road>
+    <road name='bare_road'>
+      <width>2</width>
+      <point>-1 -1 0</point>
+      <point>1 1 0</point>
+    </road>
+
+    <population name='grid_trees'>
+      <model name='tree'>
+        <include>
+          <uri>model://tree</uri>
+        </include>
+      </model>
+      <pose relative_to='crate'>5 5 0 0 0 0.25</pose>
+      <box>
+        <size>20 10 0.5</size>
+      </box>
+      <model_count>12</model_count>
+      <distribution>
+        <type>grid</type>
+        <rows>3</rows>
+        <cols>4</cols>
+        <step>2 3 0</step>
+      </distribution>
+    </population>
+    <population name='scattered_rocks'>
+      <model name='rock'/>
+      <cylinder>
+        <radius>7.5</radius>
+        <length>2.5</length>
+      </cylinder>
+      <model_count>5</model_count>
+      <distribution>
+        <type>uniform</type>
+      </distribution>
+    </population>
+
+    <state world_name='roundtrip_world'>
+      <sim_time>12 340000000</sim_time>
+      <wall_time>5.5</wall_time>
+      <real_time>11 250000000</real_time>
+      <iterations>12340</iterations>
+      <insertions>
+        <model name='inserted_model'>
+          <link name='inserted_link'/>
+        </model>
+        <light name='inserted_light' type='point'/>
+      </insertions>
+      <deletions>
+        <name>old_model</name>
+        <name>old_light</name>
+      </deletions>
+      <model name='crate'>
+        <pose>1.5 2.5 0.75 0.1 0.2 0.3</pose>
+        <scale>1.5 2 0.5</scale>
+        <joint name='hinge'>
+          <angle axis='0'>0.5</angle>
+          <angle axis='1'>-0.25</angle>
+        </joint>
+        <link name='box_link'>
+          <pose relative_to='world'>0.1 0.2 0.3 0 0.1 0</pose>
+          <velocity>0.1 0.2 0.3 0.01 0.02 0.03</velocity>
+          <acceleration>0 0 -9.8 0.1 0 0</acceleration>
+          <wrench>1 2 3 0.4 0.5 0.6</wrench>
+          <collision name='box_collision'>
+            <pose>0 0 0.1 0 0 0</pose>
+          </collision>
+        </link>
+        <model name='nested'>
+          <pose>0 0 1 0 0 0.2</pose>
+          <scale>2 2 2</scale>
+          <link name='nested_link'>
+            <velocity>1 0 0 0 0 0.5</velocity>
+          </link>
+        </model>
+        <frame name='state_frame' attached_to='box_link'>
+          <pose>0 1 0 0 0 0</pose>
+        </frame>
+      </model>
+      <light name='sun'>
+        <pose relative_to='crate'>0 0 10 0 0 0</pose>
+      </light>
+    </state>
+
+    <!-- Plugin content with XML special characters -->
+    <plugin name='world_plugin' filename='libWorldPlugin.so'>
+      <config key='a&amp;b' note="it's &lt;ok&gt;">x &lt; y &amp;&amp; z &gt; &quot;w&quot;</config>
+      <nested>
+        <item id='1'>first</item>
+        <item id='2'>second</item>
+      </nested>
+    </plugin>
+
+    <!-- Unresolved include: written back as an include -->
+    <include merge='true'>
+      <uri>model://roundtrip_missing_model</uri>
+      <name>missing_instance</name>
+      <static>true</static>
+      <placement_frame>anchor</placement_frame>
+      <pose relative_to='crate'>1 2 3 0 0 0.5</pose>
+      <plugin name='include_plugin' filename='libInclude.so'>
+        <value>42</value>
+      </plugin>
+    </include>
+  </world>
+</sdf>

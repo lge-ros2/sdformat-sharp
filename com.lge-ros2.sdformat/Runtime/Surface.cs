@@ -15,8 +15,11 @@ namespace SDFormat
         /// <summary>The collide bitmask for filtering collision pairs.</summary>
         public ushort CollideBitmask { get; set; } = 0xFF;
 
-        /// <summary>Category bitmask for collision groups.</summary>
-        public ushort CategoryBitmask { get; set; } = 0xFFFF;
+        /// <summary>
+        /// Category bitmask for collision groups.
+        /// Null when <c>&lt;category_bitmask&gt;</c> is not set in the SDF (libsdformat 16.1.0+).
+        /// </summary>
+        public ushort? CategoryBitmask { get; set; }
 
         /// <summary>If true, contact force generation is disabled.</summary>
         public bool CollideWithoutContact { get; set; }
@@ -63,7 +66,15 @@ namespace SDFormat
             var cwc = sdf.FindElement("collide_without_contact");
             if (cwc?.Value != null) CollideWithoutContact = cwc.Value.BoolValue;
             var cwcBitmask = sdf.FindElement("collide_without_contact_bitmask");
-            if (cwcBitmask?.Value != null) CollideWithoutContactBitmask = (uint)cwcBitmask.Value.IntValue;
+            if (cwcBitmask?.Value != null)
+            {
+                // Param.IntValue cannot hold values above int.MaxValue.
+                if (uint.TryParse(cwcBitmask.Value.StringValue.Trim(), System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture, out var cwcMask))
+                    CollideWithoutContactBitmask = cwcMask;
+                else
+                    CollideWithoutContactBitmask = (uint)cwcBitmask.Value.IntValue;
+            }
             var poisson = sdf.FindElement("poissons_ratio");
             if (poisson?.Value != null) PoissonsRatio = poisson.Value.DoubleValue;
             var elastic = sdf.FindElement("elastic_modulus");
@@ -84,6 +95,33 @@ namespace SDFormat
             }
 
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "contact" };
+
+            // collide_bitmask is always written; category_bitmask only when it was set (libsdformat 16.1.0).
+            elem.AddValueElement("collide_bitmask", (ulong)CollideBitmask);
+            if (CategoryBitmask.HasValue)
+                elem.AddValueElement("category_bitmask", (ulong)CategoryBitmask.Value);
+
+            if (CollideWithoutContact)
+                elem.AddValueElement("collide_without_contact", true);
+            if (CollideWithoutContactBitmask != 1)
+                elem.AddValueElement("collide_without_contact_bitmask", (ulong)CollideWithoutContactBitmask);
+            if (PoissonsRatio != 0.3)
+                elem.AddValueElement("poissons_ratio", PoissonsRatio);
+            if (ElasticModulus != -1)
+                elem.AddValueElement("elastic_modulus", ElasticModulus);
+
+            if (OdeParams != null)
+                elem.InsertElement(OdeParams.ToElement());
+            if (BulletParams != null)
+                elem.InsertElement(BulletParams.ToElement());
+
+            return elem;
         }
     }
 
@@ -112,6 +150,18 @@ namespace SDFormat
             if (slip2?.Value != null) Slip2 = slip2.Value.DoubleValue;
             return errors;
         }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "ode" };
+            elem.AddValueElement("mu", Mu);
+            elem.AddValueElement("mu2", Mu2);
+            elem.AddValueElement("slip1", Slip1);
+            elem.AddValueElement("slip2", Slip2);
+            elem.AddValueElement("fdir1", Fdir1.ToString());
+            return elem;
+        }
     }
 
     /// <summary>Bullet friction parameters.</summary>
@@ -135,6 +185,17 @@ namespace SDFormat
             var rolling = sdf.FindElement("rolling_friction");
             if (rolling?.Value != null) RollingFriction = rolling.Value.DoubleValue;
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "bullet" };
+            elem.AddValueElement("friction", Friction);
+            elem.AddValueElement("friction2", Friction2);
+            elem.AddValueElement("fdir1", Fdir1.ToString());
+            elem.AddValueElement("rolling_friction", RollingFriction);
+            return elem;
         }
     }
 
@@ -166,6 +227,21 @@ namespace SDFormat
                 if (slip?.Value != null) OdeSlip = slip.Value.DoubleValue;
             }
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "torsional" };
+            elem.AddValueElement("coefficient", Coefficient);
+            elem.AddValueElement("use_patch_radius", UsePatchRadius);
+            elem.AddValueElement("patch_radius", PatchRadius);
+            elem.AddValueElement("surface_radius", SurfaceRadius);
+
+            var ode = new Element { Name = "ode" };
+            ode.AddValueElement("slip", OdeSlip);
+            elem.InsertElement(ode);
+            return elem;
         }
     }
 
@@ -199,6 +275,19 @@ namespace SDFormat
 
             return errors;
         }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "friction" };
+            if (Ode != null)
+                elem.InsertElement(Ode.ToElement());
+            if (Bullet != null)
+                elem.InsertElement(Bullet.ToElement());
+            if (TorsionalFriction != null)
+                elem.InsertElement(TorsionalFriction.ToElement());
+            return elem;
+        }
     }
 
     /// <summary>Bounce properties of a surface.</summary>
@@ -219,6 +308,15 @@ namespace SDFormat
             var threshold = sdf.FindElement("threshold");
             if (threshold?.Value != null) Threshold = threshold.Value.DoubleValue;
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "bounce" };
+            elem.AddValueElement("restitution_coefficient", RestitutionCoefficient);
+            elem.AddValueElement("threshold", Threshold);
+            return elem;
         }
     }
 
@@ -263,9 +361,24 @@ namespace SDFormat
             return errors;
         }
 
+        /// <summary>Convert to an SDF element.</summary>
         public Element ToElement()
         {
             var elem = new Element { Name = "surface" };
+
+            if (BounceInfo != null)
+                elem.InsertElement(BounceInfo.ToElement());
+            if (FrictionInfo != null)
+                elem.InsertElement(FrictionInfo.ToElement());
+            if (ContactInfo != null)
+                elem.InsertElement(ContactInfo.ToElement());
+            if (SoftContact != null)
+            {
+                var soft = new Element { Name = "soft_contact" };
+                soft.InsertElement(SoftContact.ToElement());
+                elem.InsertElement(soft);
+            }
+
             return elem;
         }
     }
@@ -298,6 +411,19 @@ namespace SDFormat
             if (minDepth?.Value != null) MinDepth = minDepth.Value.DoubleValue;
             return errors;
         }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "ode" };
+            elem.AddValueElement("soft_cfm", SoftCfm);
+            elem.AddValueElement("soft_erp", SoftErp);
+            elem.AddValueElement("kp", Kp);
+            elem.AddValueElement("kd", Kd);
+            elem.AddValueElement("max_vel", MaxVel);
+            elem.AddValueElement("min_depth", MinDepth);
+            return elem;
+        }
     }
 
     /// <summary>Bullet-specific contact parameters.</summary>
@@ -328,6 +454,19 @@ namespace SDFormat
             if (splitThresh?.Value != null) SplitImpulsePenetrationThreshold = splitThresh.Value.DoubleValue;
             return errors;
         }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "bullet" };
+            elem.AddValueElement("soft_cfm", SoftCfm);
+            elem.AddValueElement("soft_erp", SoftErp);
+            elem.AddValueElement("kp", Kp);
+            elem.AddValueElement("kd", Kd);
+            elem.AddValueElement("split_impulse", SplitImpulse);
+            elem.AddValueElement("split_impulse_penetration_threshold", SplitImpulsePenetrationThreshold);
+            return elem;
+        }
     }
 
     /// <summary>DART soft-contact parameters.</summary>
@@ -351,6 +490,17 @@ namespace SDFormat
             var fleshMass = sdf.FindElement("flesh_mass_fraction");
             if (fleshMass?.Value != null) FleshMassFraction = fleshMass.Value.DoubleValue;
             return errors;
+        }
+
+        /// <summary>Convert to a &lt;dart&gt; element (the child of &lt;soft_contact&gt;).</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "dart" };
+            elem.AddValueElement("bone_attachment", BoneAttachment);
+            elem.AddValueElement("stiffness", Stiffness);
+            elem.AddValueElement("damping", Damping);
+            elem.AddValueElement("flesh_mass_fraction", FleshMassFraction);
+            return elem;
         }
     }
 }

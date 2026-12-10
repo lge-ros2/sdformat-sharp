@@ -1,5 +1,12 @@
 # SDFormat — Unity Package
 
+[![Version](https://img.shields.io/badge/version-16.1.0-blue)](CHANGELOG.md)
+[![SDF Spec](https://img.shields.io/badge/SDF_spec-1.12-orange)](http://sdformat.org/spec?ver=1.12)
+[![SDF Input](https://img.shields.io/badge/SDF_input-1.4_~_1.12-yellow)](Runtime/Converter.cs)
+[![libsdformat](https://img.shields.io/badge/libsdformat-16.1.0-informational)](https://github.com/gazebosim/sdformat/releases/tag/sdformat16_16.1.0)
+[![Unity](https://img.shields.io/badge/Unity-2022.3%2B-black?logo=unity)](#requirements)
+[![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
+
 A pure C# **SDF (Simulation Description Format)** parser and DOM library for Unity.  
 Parse, inspect, modify, and build SDF robot / world descriptions — no native plugins required.
 
@@ -20,6 +27,16 @@ Parse, inspect, modify, and build SDF robot / world descriptions — no native p
 | .NET | .NET Standard 2.1 / .NET Framework (Mono) — both work |
 | Dependencies | **None** (pure C#, uses only `System.Xml.Linq`) |
 
+## Version & Spec
+
+| Item | Value |
+|---|---|
+| Package version | **16.1.0** (tracks upstream libsdformat) |
+| Ported from | [`sdformat16_16.1.0`](https://github.com/gazebosim/sdformat/releases/tag/sdformat16_16.1.0) |
+| Target SDF spec | **1.12** (`SdfDocument.DefaultVersion`) |
+| Accepted input | SDF 1.4 – 1.12, auto-converted to 1.12 |
+| Gazebo counterpart | Jetty (LTS) |
+
 ## Installation
 
 ### Option A — Local folder (recommended for development)
@@ -36,17 +53,27 @@ YourUnityProject/
 
 ### Option B — Git URL
 
-In Unity, go to **Window → Package Manager → + → Add package from git URL…** and enter:
+In Unity, go to **Window → Package Manager → + → Add package from git URL…** and enter a release tag:
 
 ```
-https://github.com/lge-ros2/sdformat-sharp.git?path=com.lge-ros2.sdformat
+https://github.com/lge-ros2/sdformat-sharp.git?path=/com.lge-ros2.sdformat#upm/16.1.0
 ```
+
+or add it to `Packages/manifest.json`:
+
+```json
+"com.lge-ros2.sdformat": "https://github.com/lge-ros2/sdformat-sharp.git?path=/com.lge-ros2.sdformat#upm/16.1.0"
+```
+
+Every release tag (e.g. `16.1.0`) pushes a matching `upm/16.1.0` tag. Without `#upm/…` the package follows `main`.
 
 ### Option C — Tarball
 
+Download `com.lge-ros2.sdformat-<version>.tgz` from the
+[release page](https://github.com/lge-ros2/sdformat-sharp/releases), or build it locally:
+
 ```bash
-cd com.lge-ros2.sdformat
-npm pack          # produces com.lge-ros2.sdformat-15.0.0.tgz
+npm pack ./com.lge-ros2.sdformat   # produces com.lge-ros2.sdformat-16.1.0.tgz
 ```
 
 Then **Window → Package Manager → + → Add package from tarball…**

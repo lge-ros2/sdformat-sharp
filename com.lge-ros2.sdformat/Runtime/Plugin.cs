@@ -32,7 +32,13 @@ namespace SDFormat
             Name = name;
             if (!string.IsNullOrEmpty(xmlContent))
             {
-                // Parse xmlContent into elements — simplified for now
+                // The content is the markup inside <plugin>...</plugin>; wrap it so it parses as one document.
+                var (wrapper, _) = new SdfParser().Parse("<plugin>" + xmlContent + "</plugin>");
+                if (wrapper != null)
+                {
+                    foreach (var child in wrapper.Children)
+                        Contents.Add(child.Clone());
+                }
             }
         }
 
@@ -69,10 +75,8 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "plugin" };
-            elem.AddAttribute("name", "string", "", true);
-            elem.GetAttribute("name")!.SetFromString(Name);
-            elem.AddAttribute("filename", "string", "", true);
-            elem.GetAttribute("filename")!.SetFromString(Filename);
+            elem.SetAttributeValue("name", Name);
+            elem.SetAttributeValue("filename", Filename);
 
             foreach (var content in Contents)
                 elem.InsertElement(content.Clone());

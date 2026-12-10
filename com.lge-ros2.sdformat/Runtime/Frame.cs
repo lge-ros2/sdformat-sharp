@@ -55,18 +55,7 @@ namespace SDFormat
                 elem.GetAttribute("attached_to")!.SetFromString(AttachedTo);
             }
 
-            if (RawPose != Pose3d.Zero || !string.IsNullOrEmpty(PoseRelativeTo))
-            {
-                var poseChild = new Element { Name = "pose" };
-                poseChild.AddValue("pose", "0 0 0 0 0 0", false);
-                poseChild.Set(RawPose.ToString());
-                if (!string.IsNullOrEmpty(PoseRelativeTo))
-                {
-                    poseChild.AddAttribute("relative_to", "string", "", false);
-                    poseChild.GetAttribute("relative_to")!.SetFromString(PoseRelativeTo);
-                }
-                elem.InsertElement(poseChild);
-            }
+            InsertPoseElement(elem);
 
             return elem;
         }

@@ -5,10 +5,48 @@
 #nullable enable
 
 using System.Collections.Generic;
+using System.Globalization;
 using SDFormat.Math;
 
 namespace SDFormat
 {
+    /// <summary>
+    /// Time values of a world state. The spec writes them as "sec nsec" (type time); files commonly use
+    /// a plain number of seconds, so both are read.
+    /// </summary>
+    internal static class StateTime
+    {
+        /// <summary>Parse "10.5" or "10 500000000" to seconds.</summary>
+        public static double Parse(Param value)
+        {
+            var tokens = value.GetAsString().Split((char[]?)null, System.StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length != 2)
+                return value.DoubleValue;
+
+            if (long.TryParse(tokens[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var sec) &&
+                long.TryParse(tokens[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var nsec))
+                return sec + nsec * 1e-9;
+            return value.DoubleValue;
+        }
+
+        /// <summary>Format seconds as "sec nsec".</summary>
+        public static string Format(double seconds)
+        {
+            if (double.IsNaN(seconds) || double.IsInfinity(seconds))
+                return Element.FormatDouble(seconds);
+
+            var sec = System.Math.Floor(seconds);
+            var nsec = System.Math.Round((seconds - sec) * 1e9);
+            if (nsec >= 1e9)
+            {
+                sec += 1;
+                nsec = 0;
+            }
+            return ((long)sec).ToString(CultureInfo.InvariantCulture) + " " +
+                   ((long)nsec).ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
     /// <summary>State of a collision element within a link.</summary>
     public class CollisionState : SdfNamedPosedElement
     {
@@ -30,6 +68,15 @@ namespace SDFormat
 
             return errors;
         }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "collision" };
+            elem.SetAttributeValue("name", Name);
+            InsertPoseElement(elem);
+            return elem;
+        }
     }
 
     /// <summary>State of a joint axis.</summary>
@@ -47,6 +94,14 @@ namespace SDFormat
             if (angle?.Value != null) Angle = angle.Value.DoubleValue;
 
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element: an &lt;axis&gt; holding the &lt;angle&gt;, as <see cref="Load"/> reads it.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "axis" };
+            elem.AddValueElement("angle", Angle);
+            return elem;
         }
     }
 
@@ -76,6 +131,19 @@ namespace SDFormat
             }
 
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element; the i-th angle is written for axis i.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "joint" };
+            elem.SetAttributeValue("name", Name);
+            for (var i = 0; i < Angles.Count; ++i)
+            {
+                var angle = elem.AddValueElement("angle", Angles[i]);
+                angle.SetAttributeValue("axis", i.ToString(CultureInfo.InvariantCulture));
+            }
+            return elem;
         }
     }
 
@@ -129,6 +197,26 @@ namespace SDFormat
             }
 
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "link" };
+            elem.SetAttributeValue("name", Name);
+            InsertPoseElement(elem);
+
+            if (Velocity != Pose3d.Zero)
+                elem.AddValueElement("velocity", Velocity.ToString());
+            if (Acceleration != Pose3d.Zero)
+                elem.AddValueElement("acceleration", Acceleration.ToString());
+            if (Wrench != Pose3d.Zero)
+                elem.AddValueElement("wrench", Wrench.ToString());
+
+            foreach (var collision in CollisionStates)
+                elem.InsertElement(collision.ToElement());
+
+            return elem;
         }
     }
 
@@ -211,6 +299,28 @@ namespace SDFormat
 
             return errors;
         }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "model" };
+            elem.SetAttributeValue("name", Name);
+            InsertPoseElement(elem);
+
+            if (Scale != Vector3d.One)
+                elem.AddValueElement("scale", Scale.ToString());
+
+            foreach (var joint in JointStates)
+                elem.InsertElement(joint.ToElement());
+            foreach (var link in LinkStates)
+                elem.InsertElement(link.ToElement());
+            foreach (var model in ModelStates)
+                elem.InsertElement(model.ToElement());
+            foreach (var frame in FrameStates)
+                elem.InsertElement(frame.ToElement());
+
+            return elem;
+        }
     }
 
     /// <summary>State of a light.</summary>
@@ -233,6 +343,15 @@ namespace SDFormat
             }
 
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "light" };
+            elem.SetAttributeValue("name", Name);
+            InsertPoseElement(elem);
+            return elem;
         }
     }
 
@@ -278,13 +397,13 @@ namespace SDFormat
             if (nameAttr != null) WorldName = nameAttr.GetAsString();
 
             var simTime = sdf.FindElement("sim_time");
-            if (simTime?.Value != null) SimTime = simTime.Value.DoubleValue;
+            if (simTime?.Value != null) SimTime = StateTime.Parse(simTime.Value);
 
             var wallTime = sdf.FindElement("wall_time");
-            if (wallTime?.Value != null) WallTime = wallTime.Value.DoubleValue;
+            if (wallTime?.Value != null) WallTime = StateTime.Parse(wallTime.Value);
 
             var realTime = sdf.FindElement("real_time");
-            if (realTime?.Value != null) RealTime = realTime.Value.DoubleValue;
+            if (realTime?.Value != null) RealTime = StateTime.Parse(realTime.Value);
 
             var iterations = sdf.FindElement("iterations");
             if (iterations?.Value != null && ulong.TryParse(iterations.Value.GetAsString(), out var iter))
@@ -342,6 +461,41 @@ namespace SDFormat
             }
 
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "state" };
+            elem.SetAttributeValue("world_name", WorldName);
+
+            elem.AddValueElement("sim_time", StateTime.Format(SimTime));
+            elem.AddValueElement("wall_time", StateTime.Format(WallTime));
+            elem.AddValueElement("real_time", StateTime.Format(RealTime));
+            elem.AddValueElement("iterations", Iterations);
+
+            if (Insertions.Count > 0)
+            {
+                var insertions = new Element { Name = "insertions" };
+                foreach (var inserted in Insertions)
+                    insertions.InsertElement(inserted.Clone());
+                elem.InsertElement(insertions);
+            }
+
+            if (Deletions.Count > 0)
+            {
+                var deletions = new Element { Name = "deletions" };
+                foreach (var name in Deletions)
+                    deletions.AddValueElement("name", name);
+                elem.InsertElement(deletions);
+            }
+
+            foreach (var model in ModelStates)
+                elem.InsertElement(model.ToElement());
+            foreach (var light in LightStates)
+                elem.InsertElement(light.ToElement());
+
+            return elem;
         }
     }
 }

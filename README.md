@@ -1,8 +1,32 @@
 # SDFormat-Sharp
 
+[![build](https://github.com/lge-ros2/sdformat-sharp/actions/workflows/build.yml/badge.svg)](https://github.com/lge-ros2/sdformat-sharp/actions/workflows/build.yml)
+[![Version](https://img.shields.io/badge/version-16.1.0-blue)](com.lge-ros2.sdformat/CHANGELOG.md)
+[![SDF Spec](https://img.shields.io/badge/SDF_spec-1.12-orange)](http://sdformat.org/spec?ver=1.12)
+[![SDF Input](https://img.shields.io/badge/SDF_input-1.4_~_1.12-yellow)](com.lge-ros2.sdformat/Runtime/Converter.cs)
+[![libsdformat](https://img.shields.io/badge/libsdformat-16.1.0-informational)](https://github.com/gazebosim/sdformat/releases/tag/sdformat16_16.1.0)
+[![Gazebo](https://img.shields.io/badge/Gazebo-Jetty_(LTS)-informational)](https://gazebosim.org/docs/jetty/)
+[![.NET](https://img.shields.io/badge/.NET-8.0-512BD4)](https://dotnet.microsoft.com/)
+[![Unity](https://img.shields.io/badge/Unity-2022.3%2B-black?logo=unity)](com.lge-ros2.sdformat/README.md)
+[![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)](#features)
+[![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
+
 A pure C# port of [libsdformat](https://github.com/gazebosim/sdformat) — the
 **SDF (Simulation Description Format)** parser and DOM library used by
 [Gazebo](https://gazebosim.org) for robot simulation.
+
+## Versioning
+
+The package version follows the upstream **libsdformat** release it is ported
+from, not the SDF specification version.
+
+| sdformat-sharp | Ported from | Target SDF spec | Accepted input | Gazebo |
+|---|---|---|---|---|
+| 16.1.0 | [`sdformat16_16.1.0`](https://github.com/gazebosim/sdformat/releases/tag/sdformat16_16.1.0) | 1.12 | 1.4 – 1.12 (auto-converted) | Jetty |
+| 16.0.1 | [`sdformat16_16.0.1`](https://github.com/gazebosim/sdformat/releases/tag/sdformat16_16.0.1) | 1.12 | 1.4 – 1.12 (from hotfix.2) | Jetty |
+
+Older files are upgraded to the target spec by `Converter` one version-step at
+a time; `SdfDocument.DefaultVersion` is the spec version written on output.
 
 ## Features
 
@@ -15,7 +39,8 @@ A pure C# port of [libsdformat](https://github.com/gazebosim/sdformat) — the
 - **XML parsing** — Built-in parser using `System.Xml.Linq`; no native dependencies.
 - **Math types** — Self-contained `Vector3d`, `Quaterniond`, `Pose3d`, `Color`,
   `Angle`, `Inertial`, etc.
-- **Round-trip** — Load from file/string → DOM → `ToElement()` → XML string.
+- **Round-trip** — Load from file/string → DOM → `ToElement()` → XML string, lossless for every field the
+  DOM reads; checked on every sample SDF by `RoundTripTests`.
 - **.NET 8.0** — Modern C# with nullable reference types.
 
 ## Quick Start
@@ -68,7 +93,7 @@ Console.WriteLine($"  Box size: {model.Links[0].Visuals[0].Geom.BoxShape!.Size}"
 ## Project Structure
 
 ```
-src/SDFormat/
+com.lge-ros2.sdformat/Runtime/
 ├── Enums/           # ErrorCode, JointType, GeometryType, SensorType, LightType, ...
 ├── Math/            # Vector2d, Vector3d, Quaterniond, Pose3d, Color, Angle, Inertial, ...
 ├── Geometry/        # Box, Sphere, Cylinder, Capsule, Cone, Ellipsoid, Plane, Mesh, ...
@@ -99,9 +124,33 @@ src/SDFormat/
 
 ## Building
 
+The sources live in the Unity package, `com.lge-ros2.sdformat/Runtime/`.
+`src/SDFormat/SDFormat.csproj` compiles them from there (except `Runtime/Unity/`, which needs UnityEngine)
+for two targets:
+
+| Target | Purpose |
+|---|---|
+| `net8.0` | Tests and examples |
+| `netstandard2.1`, C# 9, no implicit usings | The language level Unity compiles the package with: if it builds, Unity can compile it |
+
 ```bash
-dotnet build
+dotnet build src/SDFormat              # both targets, warnings are errors
+dotnet test  src/SDFormat.Tests
+dotnet run --project examples -- 0     # all examples
 ```
+
+## CI and releases
+
+[`.github/workflows/build.yml`](.github/workflows/build.yml) runs on every push and pull request:
+
+- **dotnet** — builds both targets, runs the unit tests and all examples.
+- **package** — checks the Unity package without Unity: every asset has a `.meta`, no orphan `.meta`,
+  unique GUIDs, valid `.asmdef`, and the same version in `package.json`, `SDFormat.csproj` and `CHANGELOG.md`.
+
+To release, bump the version in `package.json` and `SDFormat.csproj`, add a `## [x.y.z]` section to
+`CHANGELOG.md`, then push a tag named the bare version, without a `v` prefix (e.g. `16.1.0`). The release job
+publishes a GitHub release with the CHANGELOG section as notes and the `npm pack` tarball attached, and pushes
+`upm/<version>` for UPM.
 
 ## Mapping from C++ to C#
 

@@ -1,0 +1,507 @@
+<?xml version='1.0' ?>
+<!-- Non-default values for every field the model / joint / light / frame / geometry ToElement() writes.
+     RoundTripTests loads this, serializes it and loads it again. -->
+<sdf version='1.12'>
+  <world name='roundtrip_model_world'>
+
+    <model name='all_features' canonical_link='geom_sphere' placement_frame='base_frame'>
+      <pose relative_to='world_anchor'>1 2 3 0.1 0.2 0.3</pose>
+      <static>true</static>
+      <self_collide>true</self_collide>
+      <allow_auto_disable>false</allow_auto_disable>
+      <enable_wind>true</enable_wind>
+
+      <frame name='base_frame' attached_to='geom_box'>
+        <pose>0 0 0.25 0 0 0</pose>
+      </frame>
+      <frame name='offset_frame' attached_to='base_frame'>
+        <pose relative_to='base_frame'>0.5 0 0 0 0 1.5707963267948966</pose>
+      </frame>
+      <frame name='bare_frame'/>
+
+      <link name='geom_box'>
+        <pose>0 0 0 0 0 0.1</pose>
+        <visual name='box_visual'>
+          <geometry>
+            <box><size>0.3 0.4 0.5</size></box>
+          </geometry>
+        </visual>
+        <collision name='box_collision'>
+          <geometry>
+            <box><size>0.3 0.4 0.5</size></box>
+          </geometry>
+        </collision>
+      </link>
+
+      <link name='geom_sphere'>
+        <pose>1 0 0 0 0 0.2</pose>
+        <visual name='sphere_visual'>
+          <geometry>
+            <sphere><radius>0.35</radius></sphere>
+          </geometry>
+        </visual>
+        <collision name='sphere_collision'>
+          <geometry>
+            <sphere><radius>0.35</radius></sphere>
+          </geometry>
+        </collision>
+      </link>
+
+      <link name='geom_cylinder'>
+        <pose>2 0 0 0 0 0.3</pose>
+        <visual name='cylinder_visual'>
+          <geometry>
+            <cylinder><radius>0.15</radius><length>0.7</length></cylinder>
+          </geometry>
+        </visual>
+        <collision name='cylinder_collision'>
+          <geometry>
+            <cylinder><radius>0.15</radius><length>0.7</length></cylinder>
+          </geometry>
+        </collision>
+      </link>
+
+      <link name='geom_capsule'>
+        <pose>3 0 0 0 0 0.4</pose>
+        <visual name='capsule_visual'>
+          <geometry>
+            <capsule><radius>0.12</radius><length>0.6</length></capsule>
+          </geometry>
+        </visual>
+        <collision name='capsule_collision'>
+          <geometry>
+            <capsule><radius>0.12</radius><length>0.6</length></capsule>
+          </geometry>
+        </collision>
+      </link>
+
+      <link name='geom_cone'>
+        <pose>4 0 0 0 0 0.5</pose>
+        <visual name='cone_visual'>
+          <geometry>
+            <cone><radius>0.22</radius><length>0.8</length></cone>
+          </geometry>
+        </visual>
+        <collision name='cone_collision'>
+          <geometry>
+            <cone><radius>0.22</radius><length>0.8</length></cone>
+          </geometry>
+        </collision>
+      </link>
+
+      <link name='geom_ellipsoid'>
+        <pose>5 0 0 0 0 0.6</pose>
+        <visual name='ellipsoid_visual'>
+          <geometry>
+            <ellipsoid><radii>0.1 0.2 0.3</radii></ellipsoid>
+          </geometry>
+        </visual>
+        <collision name='ellipsoid_collision'>
+          <geometry>
+            <ellipsoid><radii>0.1 0.2 0.3</radii></ellipsoid>
+          </geometry>
+        </collision>
+      </link>
+
+      <link name='geom_plane'>
+        <pose>6 0 0 0 0 0.7</pose>
+        <visual name='plane_visual'>
+          <geometry>
+            <plane><normal>0 1 0</normal><size>3 4</size></plane>
+          </geometry>
+        </visual>
+      </link>
+
+      <link name='geom_mesh'>
+        <pose>7 0 0 0 0 0.8</pose>
+        <visual name='mesh_visual'>
+          <geometry>
+            <mesh>
+              <uri>file://meshes/part.dae</uri>
+              <submesh><name>handle</name><center>true</center></submesh>
+              <scale>0.5 1.5 2</scale>
+            </mesh>
+          </geometry>
+        </visual>
+        <collision name='mesh_collision'>
+          <geometry>
+            <mesh>
+              <uri>file://meshes/part.dae</uri>
+              <submesh><name>handle</name><center>true</center></submesh>
+              <scale>0.5 1.5 2</scale>
+            </mesh>
+          </geometry>
+        </collision>
+      </link>
+
+      <link name='geom_mesh_decomposition'>
+        <pose>8 0 0 0 0 0.9</pose>
+        <visual name='mesh_decomposition_visual'>
+          <geometry>
+            <mesh optimization='convex_decomposition'>
+              <uri>file://meshes/decomposed.obj</uri>
+              <scale>2 2 2</scale>
+              <convex_decomposition>
+                <max_convex_hulls>24</max_convex_hulls>
+                <voxel_resolution>300000</voxel_resolution>
+              </convex_decomposition>
+            </mesh>
+          </geometry>
+        </visual>
+        <collision name='mesh_decomposition_collision'>
+          <geometry>
+            <mesh optimization='convex_decomposition'>
+              <uri>file://meshes/decomposed.obj</uri>
+              <scale>2 2 2</scale>
+              <convex_decomposition>
+                <max_convex_hulls>24</max_convex_hulls>
+                <voxel_resolution>300000</voxel_resolution>
+              </convex_decomposition>
+            </mesh>
+          </geometry>
+        </collision>
+      </link>
+
+      <link name='geom_mesh_hull'>
+        <pose>9 0 0 0 0 0.1</pose>
+        <visual name='mesh_hull_visual'>
+          <geometry>
+            <mesh optimization='convex_hull'>
+              <uri>file://meshes/hull.stl</uri>
+            </mesh>
+          </geometry>
+        </visual>
+        <collision name='mesh_hull_collision'>
+          <geometry>
+            <mesh optimization='convex_hull'>
+              <uri>file://meshes/hull.stl</uri>
+            </mesh>
+          </geometry>
+        </collision>
+      </link>
+
+      <link name='geom_heightmap'>
+        <pose>10 0 0 0 0 0.2</pose>
+        <visual name='heightmap_visual'>
+          <geometry>
+            <heightmap>
+              <uri>file://terrain/height.png</uri>
+              <size>129 129 15</size>
+              <pos>1 2 3</pos>
+              <use_terrain_paging>true</use_terrain_paging>
+              <sampling>4</sampling>
+              <texture><size>12.5</size><diffuse>file://terrain/dirt_diffuse.png</diffuse><normal>file://terrain/dirt_normal.png</normal></texture>
+              <texture><size>7</size><diffuse>file://terrain/grass_diffuse.png</diffuse><normal>file://terrain/grass_normal.png</normal></texture>
+              <blend><min_height>2.5</min_height><fade_dist>5</fade_dist></blend>
+              <blend><min_height>4</min_height><fade_dist>0.75</fade_dist></blend>
+            </heightmap>
+          </geometry>
+        </visual>
+      </link>
+
+      <link name='geom_polyline'>
+        <pose>11 0 0 0 0 0.3</pose>
+        <visual name='polyline_visual'>
+          <geometry>
+            <polyline>
+              <height>2.5</height>
+              <point>0 0</point><point>1 0</point><point>1 1.5</point><point>0 1</point>
+            </polyline>
+          </geometry>
+        </visual>
+      </link>
+
+      <link name='geom_image'>
+        <pose>12 0 0 0 0 0.4</pose>
+        <visual name='image_visual'>
+          <geometry>
+            <image>
+              <uri>file://maps/floor.png</uri>
+              <scale>0.25</scale>
+              <threshold>180</threshold>
+              <height>3</height>
+              <granularity>2</granularity>
+            </image>
+          </geometry>
+        </visual>
+      </link>
+
+      <link name='geom_empty'>
+        <pose>13 0 0 0 0 0.5</pose>
+        <visual name='empty_visual'>
+          <geometry>
+            <empty/>
+          </geometry>
+        </visual>
+      </link>
+
+      <joint name='j_revolute' type='revolute'>
+        <pose relative_to='geom_box'>0.1 0.2 0.3 0 0.5 0</pose>
+        <parent>geom_box</parent>
+        <child>geom_sphere</child>
+        <axis>
+          <xyz expressed_in='geom_box'>0 1 0</xyz>
+          <dynamics>
+            <damping>0.7</damping>
+            <friction>0.3</friction>
+            <spring_reference>0.2</spring_reference>
+            <spring_stiffness>12</spring_stiffness>
+          </dynamics>
+          <limit>
+            <lower>-1.5</lower>
+            <upper>2.25</upper>
+            <effort>55</effort>
+            <velocity>6.5</velocity>
+            <stiffness>5e7</stiffness>
+            <dissipation>0.5</dissipation>
+          </limit>
+        </axis>
+      </joint>
+
+      <joint name='j_revolute2' type='revolute2'>
+        
+        <parent>geom_cylinder</parent>
+        <child>geom_capsule</child>
+        <axis>
+          <xyz expressed_in='geom_box'>0 1 0</xyz>
+          <dynamics>
+            <damping>0.7</damping>
+            <friction>0.3</friction>
+            <spring_reference>0.2</spring_reference>
+            <spring_stiffness>12</spring_stiffness>
+          </dynamics>
+          <limit>
+            <lower>-1.5</lower>
+            <upper>2.25</upper>
+            <effort>55</effort>
+            <velocity>6.5</velocity>
+            <stiffness>5e7</stiffness>
+            <dissipation>0.5</dissipation>
+          </limit>
+        </axis>
+        <axis2>
+          <xyz>1 0 0</xyz>
+          <dynamics><damping>0.4</damping><friction>0.1</friction></dynamics>
+          <limit><lower>-0.75</lower><upper>0.75</upper><effort>20</effort><velocity>3</velocity></limit>
+        </axis2>
+      </joint>
+
+      <joint name='j_prismatic' type='prismatic'>
+        
+        <parent>geom_cone</parent>
+        <child>geom_ellipsoid</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <limit><lower>0</lower><upper>0.5</upper></limit>
+        </axis>
+      </joint>
+
+      <joint name='j_continuous' type='continuous'>
+        
+        <parent>geom_plane</parent>
+        <child>geom_mesh</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <dynamics><damping>0.05</damping></dynamics>
+        </axis>
+      </joint>
+
+      <joint name='j_fixed' type='fixed'>
+        
+        <parent>geom_mesh_decomposition</parent>
+        <child>geom_mesh_hull</child>
+      </joint>
+
+      <joint name='j_ball' type='ball'>
+        
+        <parent>geom_heightmap</parent>
+        <child>geom_polyline</child>
+      </joint>
+
+      <joint name='j_universal' type='universal'>
+        
+        <parent>geom_image</parent>
+        <child>geom_empty</child>
+        <axis>
+          <xyz expressed_in='geom_box'>0 1 0</xyz>
+          <dynamics>
+            <damping>0.7</damping>
+            <friction>0.3</friction>
+            <spring_reference>0.2</spring_reference>
+            <spring_stiffness>12</spring_stiffness>
+          </dynamics>
+          <limit>
+            <lower>-1.5</lower>
+            <upper>2.25</upper>
+            <effort>55</effort>
+            <velocity>6.5</velocity>
+            <stiffness>5e7</stiffness>
+            <dissipation>0.5</dissipation>
+          </limit>
+        </axis>
+        <axis2>
+          <xyz>1 0 0</xyz>
+          <dynamics><damping>0.4</damping><friction>0.1</friction></dynamics>
+          <limit><lower>-0.75</lower><upper>0.75</upper><effort>20</effort><velocity>3</velocity></limit>
+        </axis2>
+      </joint>
+
+      <joint name='j_screw' type='screw'>
+        
+        <parent>geom_box</parent>
+        <child>geom_cone</child>
+        <axis><xyz>0 0 1</xyz></axis>
+        <screw_thread_pitch>-0.125</screw_thread_pitch>
+      </joint>
+
+      <joint name='j_screw_legacy' type='screw'>
+        
+        <parent>geom_sphere</parent>
+        <child>geom_cylinder</child>
+        <axis><xyz>0 0 1</xyz></axis>
+        <thread_pitch>2</thread_pitch>
+      </joint>
+
+      <joint name='j_gearbox' type='gearbox'>
+        
+        <parent>geom_capsule</parent>
+        <child>geom_ellipsoid</child>
+        <axis>
+          <xyz expressed_in='geom_box'>0 1 0</xyz>
+          <dynamics>
+            <damping>0.7</damping>
+            <friction>0.3</friction>
+            <spring_reference>0.2</spring_reference>
+            <spring_stiffness>12</spring_stiffness>
+          </dynamics>
+          <limit>
+            <lower>-1.5</lower>
+            <upper>2.25</upper>
+            <effort>55</effort>
+            <velocity>6.5</velocity>
+            <stiffness>5e7</stiffness>
+            <dissipation>0.5</dissipation>
+          </limit>
+        </axis>
+        <axis2>
+          <xyz>1 0 0</xyz>
+          <dynamics><damping>0.4</damping><friction>0.1</friction></dynamics>
+          <limit><lower>-0.75</lower><upper>0.75</upper><effort>20</effort><velocity>3</velocity></limit>
+        </axis2>
+        <gearbox_ratio>2.5</gearbox_ratio>
+        <gearbox_reference_body>geom_box</gearbox_reference_body>
+      </joint>
+
+      <joint name='j_leader' type='revolute'>
+        
+        <parent>geom_box</parent>
+        <child>geom_capsule</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <limit><lower>-3</lower><upper>3</upper></limit>
+        </axis>
+      </joint>
+
+      <joint name='j_mimic' type='revolute'>
+        
+        <parent>geom_sphere</parent>
+        <child>geom_cone</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <limit><lower>-3</lower><upper>3</upper></limit>
+          <mimic joint='j_leader' axis='axis'>
+            <multiplier>-2</multiplier>
+            <offset>0.5</offset>
+            <reference>0.25</reference>
+          </mimic>
+        </axis>
+      </joint>
+
+      <joint name='j_physics' type='revolute'>
+        
+        <parent>geom_cylinder</parent>
+        <child>geom_ellipsoid</child>
+        <axis><xyz>1 0 0</xyz></axis>
+        <physics>
+          <provide_feedback>true</provide_feedback>
+          <simbody><must_be_loop_joint>true</must_be_loop_joint></simbody>
+          <ode>
+            <cfm_damping>true</cfm_damping>
+            <implicit_spring_damper>true</implicit_spring_damper>
+            <fudge_factor>0.3</fudge_factor>
+            <cfm>0.01</cfm>
+            <erp>0.35</erp>
+            <bounce>0.1</bounce>
+            <max_force>100</max_force>
+            <velocity>0.2</velocity>
+            <limit><cfm>0.02</cfm><erp>0.4</erp></limit>
+            <suspension><cfm>0.03</cfm><erp>0.45</erp></suspension>
+          </ode>
+        </physics>
+        <provide_feedback>true</provide_feedback>
+      </joint>
+
+      <model name='nested'>
+        <pose>0 5 0 0 0 0</pose>
+        <static>true</static>
+        <enable_wind>true</enable_wind>
+        <link name='nested_link'>
+          <visual name='v'><geometry><box><size>2 2 2</size></box></geometry></visual>
+        </link>
+        <joint name='nested_joint' type='fixed'>
+          <parent>world</parent>
+          <child>nested_link</child>
+        </joint>
+      </model>
+    </model>
+
+    <model name='defaults'>
+      <link name='only_link'/>
+    </model>
+
+    <frame name='world_anchor'>
+      <pose>10 0 0 0 0 0</pose>
+    </frame>
+
+    <light name='sun' type='directional'>
+      <pose>0 0 10 0 0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <light_on>true</light_on>
+      <visualize>true</visualize>
+      <intensity>2.5</intensity>
+      <diffuse>0.8 0.7 0.6 1</diffuse>
+      <specular>0.2 0.3 0.4 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+      <attenuation>
+        <range>500</range>
+        <constant>0.8</constant>
+        <linear>0.02</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+    </light>
+    <light name='lamp' type='point'>
+      <pose relative_to='world_anchor'>1 1 3 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <light_on>false</light_on>
+      <intensity>0.5</intensity>
+      <diffuse>1 0.5 0.25 1</diffuse>
+      <specular>0.5 0.5 0.5 0.5</specular>
+      <attenuation>
+        <range>25</range>
+        <constant>0.5</constant>
+        <linear>0.1</linear>
+        <quadratic>0.01</quadratic>
+      </attenuation>
+    </light>
+    <light name='torch' type='spot'>
+      <pose>2 0 4 0 1.0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <direction>0 0.6 -0.8</direction>
+      <spot>
+        <inner_angle>0.3</inner_angle>
+        <outer_angle>0.9</outer_angle>
+        <falloff>1.5</falloff>
+      </spot>
+    </light>
+  </world>
+</sdf>

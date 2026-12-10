@@ -32,10 +32,7 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "box" };
-            var sizeChild = new Element { Name = "size" };
-            sizeChild.AddValue("vector3", "1 1 1", true);
-            sizeChild.Set(Size.ToString());
-            elem.InsertElement(sizeChild);
+            elem.AddValueElement("size", Size.ToString());
             return elem;
         }
     }
@@ -59,10 +56,7 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "sphere" };
-            var r = new Element { Name = "radius" };
-            r.AddValue("double", "1", true);
-            r.Set(Radius.ToString());
-            elem.InsertElement(r);
+            elem.AddValueElement("radius", Radius);
             return elem;
         }
     }
@@ -90,14 +84,8 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "cylinder" };
-            var r = new Element { Name = "radius" };
-            r.AddValue("double", "0.5", true);
-            r.Set(Radius.ToString());
-            elem.InsertElement(r);
-            var l = new Element { Name = "length" };
-            l.AddValue("double", "1", true);
-            l.Set(Length.ToString());
-            elem.InsertElement(l);
+            elem.AddValueElement("radius", Radius);
+            elem.AddValueElement("length", Length);
             return elem;
         }
     }
@@ -125,14 +113,8 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "capsule" };
-            var r = new Element { Name = "radius" };
-            r.AddValue("double", "0.5", true);
-            r.Set(Radius.ToString());
-            elem.InsertElement(r);
-            var l = new Element { Name = "length" };
-            l.AddValue("double", "1", true);
-            l.Set(Length.ToString());
-            elem.InsertElement(l);
+            elem.AddValueElement("radius", Radius);
+            elem.AddValueElement("length", Length);
             return elem;
         }
     }
@@ -160,14 +142,8 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "cone" };
-            var r = new Element { Name = "radius" };
-            r.AddValue("double", "0.5", true);
-            r.Set(Radius.ToString());
-            elem.InsertElement(r);
-            var l = new Element { Name = "length" };
-            l.AddValue("double", "1", true);
-            l.Set(Length.ToString());
-            elem.InsertElement(l);
+            elem.AddValueElement("radius", Radius);
+            elem.AddValueElement("length", Length);
             return elem;
         }
     }
@@ -190,10 +166,7 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "ellipsoid" };
-            var r = new Element { Name = "radii" };
-            r.AddValue("vector3", "1 1 1", true);
-            r.Set(Radii.ToString());
-            elem.InsertElement(r);
+            elem.AddValueElement("radii", Radii.ToString());
             return elem;
         }
     }
@@ -225,14 +198,8 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "plane" };
-            var n = new Element { Name = "normal" };
-            n.AddValue("vector3", "0 0 1", true);
-            n.Set(Normal.ToString());
-            elem.InsertElement(n);
-            var s = new Element { Name = "size" };
-            s.AddValue("vector2d", "1 1", true);
-            s.Set(Size.ToString());
-            elem.InsertElement(s);
+            elem.AddValueElement("normal", Normal.ToString());
+            elem.AddValueElement("size", Size.ToString());
             return elem;
         }
     }
@@ -297,18 +264,24 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "mesh" };
-            var uriChild = new Element { Name = "uri" };
-            uriChild.AddValue("string", "", true);
-            uriChild.Set(Uri);
-            elem.InsertElement(uriChild);
 
-            if (Scale != Vector3d.One)
+            if (!string.IsNullOrEmpty(OptimizationStr))
+                elem.SetAttributeValue("optimization", OptimizationStr);
+
+            if (ConvexDecomp != null)
+                elem.InsertElement(ConvexDecomp.ToElement());
+
+            elem.AddValueElement("uri", Uri);
+
+            if (!string.IsNullOrEmpty(Submesh))
             {
-                var s = new Element { Name = "scale" };
-                s.AddValue("vector3", "1 1 1", false);
-                s.Set(Scale.ToString());
-                elem.InsertElement(s);
+                var submesh = new Element { Name = "submesh" };
+                submesh.AddValueElement("name", Submesh);
+                submesh.AddValueElement("center", CenterSubmesh);
+                elem.InsertElement(submesh);
             }
+
+            elem.AddValueElement("scale", Scale.ToString());
 
             return elem;
         }
@@ -364,7 +337,7 @@ namespace SDFormat
             var posElem = sdf.FindElement("pos");
             if (posElem?.Value != null) Position = posElem.Value.Vector3dValue;
             var samplingElem = sdf.FindElement("sampling");
-            if (samplingElem?.Value != null) Sampling = (uint)samplingElem.Value.IntValue;
+            if (samplingElem?.Value != null) Sampling = samplingElem.Value.UIntValue;
 
             var useTerrainPaging = sdf.FindElement("use_terrain_paging");
             if (useTerrainPaging?.Value != null) UseTerrainPaging = useTerrainPaging.Value.BoolValue;
@@ -401,10 +374,29 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "heightmap" };
-            var u = new Element { Name = "uri" };
-            u.AddValue("string", "", true);
-            u.Set(Uri);
-            elem.InsertElement(u);
+            elem.AddValueElement("uri", Uri);
+            elem.AddValueElement("size", Size.ToString());
+            elem.AddValueElement("pos", Position.ToString());
+            elem.AddValueElement("use_terrain_paging", UseTerrainPaging);
+            elem.AddValueElement("sampling", (ulong)Sampling);
+
+            foreach (var tex in Textures)
+            {
+                var texElem = new Element { Name = "texture" };
+                texElem.AddValueElement("size", tex.Size);
+                texElem.AddValueElement("diffuse", tex.Diffuse);
+                texElem.AddValueElement("normal", tex.Normal);
+                elem.InsertElement(texElem);
+            }
+
+            foreach (var blend in Blends)
+            {
+                var blendElem = new Element { Name = "blend" };
+                blendElem.AddValueElement("min_height", blend.MinHeight);
+                blendElem.AddValueElement("fade_dist", blend.FadeDistance);
+                elem.InsertElement(blendElem);
+            }
+
             return elem;
         }
     }
@@ -444,6 +436,16 @@ namespace SDFormat
             }
             return errors;
         }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "polyline" };
+            elem.AddValueElement("height", Height);
+            foreach (var point in Points)
+                elem.AddValueElement("point", point.ToString());
+            return elem;
+        }
     }
 
     /// <summary>Convex decomposition parameters for mesh optimization.</summary>
@@ -460,10 +462,19 @@ namespace SDFormat
             var errors = new List<SdfError>();
             Element = sdf;
             var maxHulls = sdf.FindElement("max_convex_hulls");
-            if (maxHulls?.Value != null) MaxConvexHulls = (uint)maxHulls.Value.IntValue;
+            if (maxHulls?.Value != null) MaxConvexHulls = maxHulls.Value.UIntValue;
             var voxelRes = sdf.FindElement("voxel_resolution");
-            if (voxelRes?.Value != null) VoxelResolution = (uint)voxelRes.Value.IntValue;
+            if (voxelRes?.Value != null) VoxelResolution = voxelRes.Value.UIntValue;
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "convex_decomposition" };
+            elem.AddValueElement("max_convex_hulls", (ulong)MaxConvexHulls);
+            elem.AddValueElement("voxel_resolution", (ulong)VoxelResolution);
+            return elem;
         }
     }
 
@@ -500,6 +511,18 @@ namespace SDFormat
             var granularity = sdf.FindElement("granularity");
             if (granularity?.Value != null) Granularity = granularity.Value.IntValue;
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "image" };
+            elem.AddValueElement("uri", Uri);
+            elem.AddValueElement("scale", Scale);
+            elem.AddValueElement("threshold", (long)Threshold);
+            elem.AddValueElement("height", Height);
+            elem.AddValueElement("granularity", (long)Granularity);
+            return elem;
         }
     }
 }

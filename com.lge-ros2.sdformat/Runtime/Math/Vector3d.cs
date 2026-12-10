@@ -51,7 +51,7 @@ namespace SDFormat.Math
         public bool Equals(Vector3d other) => X == other.X && Y == other.Y && Z == other.Z;
         public override bool Equals(object? obj) => obj is Vector3d v && Equals(v);
         public override int GetHashCode() => HashCode.Combine(X, Y, Z);
-        public override string ToString() => $"{X} {Y} {Z}";
+        public override string ToString() => System.FormattableString.Invariant($"{X} {Y} {Z}");
 
         public static Vector3d Parse(string s)
         {
@@ -59,9 +59,9 @@ namespace SDFormat.Math
             if (parts.Length < 3)
                 throw new FormatException($"Cannot parse Vector3d from '{s}'");
             return new Vector3d(
-                double.Parse(parts[0]),
-                double.Parse(parts[1]),
-                double.Parse(parts[2]));
+                double.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture),
+                double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
+                double.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture));
         }
     }
 }

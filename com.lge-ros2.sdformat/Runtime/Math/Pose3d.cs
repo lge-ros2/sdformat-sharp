@@ -71,8 +71,10 @@ namespace SDFormat.Math
         /// </summary>
         public override string ToString()
         {
+            // Full round-trip precision on purpose. Rounding (e.g. 15 digits) can push a pitch of exactly
+            // pi/2 past the gimbal-lock boundary, and the reload then reports an equivalent but different rpy.
             var euler = Rotation.ToEuler();
-            return $"{Position.X} {Position.Y} {Position.Z} {euler.X} {euler.Y} {euler.Z}";
+            return System.FormattableString.Invariant($"{Position.X} {Position.Y} {Position.Z} {euler.X} {euler.Y} {euler.Z}");
         }
 
         /// <summary>
@@ -84,12 +86,12 @@ namespace SDFormat.Math
             if (parts.Length < 6)
                 throw new FormatException($"Cannot parse Pose3d from '{s}'");
             return new Pose3d(
-                double.Parse(parts[0]),
-                double.Parse(parts[1]),
-                double.Parse(parts[2]),
-                double.Parse(parts[3]),
-                double.Parse(parts[4]),
-                double.Parse(parts[5]));
+                double.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture),
+                double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
+                double.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture),
+                double.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture),
+                double.Parse(parts[4], System.Globalization.CultureInfo.InvariantCulture),
+                double.Parse(parts[5], System.Globalization.CultureInfo.InvariantCulture));
         }
     }
 }

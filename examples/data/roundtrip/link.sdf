@@ -1,0 +1,257 @@
+<?xml version='1.0' ?>
+<!-- Link / collision / visual / surface / material fields, all set to non-default values. -->
+<sdf version='1.12'>
+  <model name='link_roundtrip'>
+    <link name='full_link'>
+      <pose relative_to='__model__'>0.1 -0.2 0.3 0.1 0.2 0.3</pose>
+      <gravity>false</gravity>
+      <enable_wind>true</enable_wind>
+      <self_collide>true</self_collide>
+      <kinematic>true</kinematic>
+      <must_be_base_link>true</must_be_base_link>
+      <velocity_decay>
+        <linear>0.25</linear>
+        <angular>0.75</angular>
+      </velocity_decay>
+      <inertial auto='true'>
+        <pose>0.01 0.02 0.03 0.1 0.2 0.3</pose>
+        <mass>12.5</mass>
+        <density>2500</density>
+        <auto_inertia_params>
+          <max_convex_hulls>8</max_convex_hulls>
+        </auto_inertia_params>
+        <inertia>
+          <ixx>1.1</ixx>
+          <ixy>0.11</ixy>
+          <ixz>0.12</ixz>
+          <iyy>2.2</iyy>
+          <iyz>0.13</iyz>
+          <izz>3.3</izz>
+        </inertia>
+        <fluid_added_mass>
+          <xx>1</xx><xy>2</xy><xz>3</xz><xp>4</xp><xq>5</xq><xr>6</xr>
+          <yy>7</yy><yz>8</yz><yp>9</yp><yq>10</yq><yr>11</yr>
+          <zz>12</zz><zp>13</zp><zq>14</zq><zr>15</zr>
+          <pp>16</pp><pq>17</pq><pr>18</pr>
+          <qq>19</qq><qr>20</qr>
+          <rr>21</rr>
+        </fluid_added_mass>
+      </inertial>
+
+      <battery name='main_battery'>
+        <voltage>24.5</voltage>
+      </battery>
+      <audio_sink/>
+      <audio_source>
+        <uri>file://sound.wav</uri>
+        <pitch>1.5</pitch>
+        <gain>0.5</gain>
+        <loop>true</loop>
+        <contact>
+          <collision>full_collision</collision>
+          <collision>second_collision</collision>
+        </contact>
+      </audio_source>
+
+      <particle_emitter name='smoke' type='box'>
+        <emitting>false</emitting>
+        <duration>3</duration>
+        <size>2 3 4</size>
+        <particle_size>0.5 0.5 0.5</particle_size>
+        <lifetime>7</lifetime>
+        <rate>25</rate>
+        <min_velocity>0.5</min_velocity>
+        <max_velocity>2</max_velocity>
+        <color_start>1 0 0 1</color_start>
+        <color_end>0 0 1 0.5</color_end>
+        <topic>/smoke</topic>
+      </particle_emitter>
+
+      <projector name='beam'>
+        <texture>beam.png</texture>
+        <fov>0.9</fov>
+        <near_clip>0.2</near_clip>
+        <far_clip>15</far_clip>
+      </projector>
+
+      <collision name='full_collision'>
+        <pose relative_to='full_link'>0.5 0 0 0 0 1.5</pose>
+        <laser_retro>3.5</laser_retro>
+        <max_contacts>25</max_contacts>
+        <density>750</density>
+        <auto_inertia_params>
+          <max_convex_hulls>4</max_convex_hulls>
+        </auto_inertia_params>
+        <geometry>
+          <box><size>1 2 3</size></box>
+        </geometry>
+        <surface>
+          <bounce>
+            <restitution_coefficient>0.6</restitution_coefficient>
+            <threshold>0.2</threshold>
+          </bounce>
+          <friction>
+            <torsional>
+              <coefficient>0.4</coefficient>
+              <use_patch_radius>false</use_patch_radius>
+              <patch_radius>0.05</patch_radius>
+              <surface_radius>0.06</surface_radius>
+              <ode>
+                <slip>0.07</slip>
+              </ode>
+            </torsional>
+            <ode>
+              <mu>0.8</mu>
+              <mu2>0.7</mu2>
+              <fdir1>1 0 0</fdir1>
+              <slip1>0.01</slip1>
+              <slip2>0.02</slip2>
+            </ode>
+            <bullet>
+              <friction>0.9</friction>
+              <friction2>0.6</friction2>
+              <fdir1>0 1 0</fdir1>
+              <rolling_friction>0.3</rolling_friction>
+            </bullet>
+          </friction>
+          <contact>
+            <collide_without_contact>true</collide_without_contact>
+            <collide_without_contact_bitmask>5</collide_without_contact_bitmask>
+            <collide_bitmask>0x0F</collide_bitmask>
+            <category_bitmask>0x03</category_bitmask>
+            <poissons_ratio>0.35</poissons_ratio>
+            <elastic_modulus>2000000</elastic_modulus>
+            <ode>
+              <soft_cfm>0.1</soft_cfm>
+              <soft_erp>0.3</soft_erp>
+              <kp>5000</kp>
+              <kd>50</kd>
+              <max_vel>0.5</max_vel>
+              <min_depth>0.001</min_depth>
+            </ode>
+            <bullet>
+              <soft_cfm>0.2</soft_cfm>
+              <soft_erp>0.4</soft_erp>
+              <kp>6000</kp>
+              <kd>60</kd>
+              <split_impulse>false</split_impulse>
+              <split_impulse_penetration_threshold>-0.05</split_impulse_penetration_threshold>
+            </bullet>
+          </contact>
+          <soft_contact>
+            <dart>
+              <bone_attachment>120</bone_attachment>
+              <stiffness>130</stiffness>
+              <damping>14</damping>
+              <flesh_mass_fraction>0.1</flesh_mass_fraction>
+            </dart>
+          </soft_contact>
+        </surface>
+      </collision>
+
+      <!-- Default density and no surface: nothing optional is written. -->
+      <collision name='second_collision'>
+        <geometry>
+          <sphere><radius>0.5</radius></sphere>
+        </geometry>
+      </collision>
+
+      <!-- No category_bitmask: it must stay unset. -->
+      <collision name='no_category_collision'>
+        <geometry>
+          <sphere><radius>0.25</radius></sphere>
+        </geometry>
+        <surface>
+          <contact>
+            <collide_bitmask>0x10</collide_bitmask>
+          </contact>
+        </surface>
+      </collision>
+
+      <visual name='metal_visual'>
+        <pose relative_to='full_link'>0 0.5 0 0.3 0 0</pose>
+        <cast_shadows>false</cast_shadows>
+        <laser_retro>4.5</laser_retro>
+        <transparency>0.3</transparency>
+        <visibility_flags>255</visibility_flags>
+        <meta>
+          <layer>3</layer>
+        </meta>
+        <geometry>
+          <cylinder><radius>0.3</radius><length>1.2</length></cylinder>
+        </geometry>
+        <material>
+          <script>
+            <uri>file://materials/scripts</uri>
+            <name>Gazebo/Red</name>
+          </script>
+          <shader type='normal_map_object_space'>
+            <normal_map>normals.png</normal_map>
+          </shader>
+          <render_order>2.5</render_order>
+          <lighting>false</lighting>
+          <ambient>0.1 0.2 0.3 1</ambient>
+          <diffuse>0.4 0.5 0.6 0.9</diffuse>
+          <specular>0.7 0.8 0.9 1</specular>
+          <shininess>12.5</shininess>
+          <emissive>0.2 0.1 0 1</emissive>
+          <double_sided>true</double_sided>
+          <pbr>
+            <metal>
+              <albedo_map>albedo.png</albedo_map>
+              <roughness_map>roughness.png</roughness_map>
+              <roughness>0.2</roughness>
+              <metalness_map>metalness.png</metalness_map>
+              <metalness>0.8</metalness>
+              <environment_map>env.dds</environment_map>
+              <ambient_occlusion_map>ao.png</ambient_occlusion_map>
+              <normal_map type='object'>metal_normal.png</normal_map>
+              <emissive_map>emissive.png</emissive_map>
+              <light_map uv_set='1'>lightmap.png</light_map>
+            </metal>
+            <specular>
+              <albedo_map>s_albedo.png</albedo_map>
+              <specular_map>s_specular.png</specular_map>
+              <glossiness_map>s_gloss.png</glossiness_map>
+              <glossiness>0.6</glossiness>
+              <environment_map>s_env.dds</environment_map>
+              <ambient_occlusion_map>s_ao.png</ambient_occlusion_map>
+              <normal_map type='tangent'>s_normal.png</normal_map>
+              <emissive_map>s_emissive.png</emissive_map>
+              <light_map uv_set='2'>s_lightmap.png</light_map>
+            </specular>
+          </pbr>
+        </material>
+        <plugin name='visual_plugin' filename='libvisual.so'>
+          <param>value</param>
+        </plugin>
+      </visual>
+
+      <!-- Only the specular workflow, and a shader type other than pixel. -->
+      <visual name='specular_visual'>
+        <geometry>
+          <sphere><radius>0.2</radius></sphere>
+        </geometry>
+        <material>
+          <shader type='vertex'/>
+          <ambient>1 1 1 1</ambient>
+          <pbr>
+            <specular>
+              <albedo_map>only_albedo.png</albedo_map>
+              <glossiness>0.25</glossiness>
+            </specular>
+          </pbr>
+        </material>
+      </visual>
+
+      <!-- Defaults only. -->
+      <visual name='plain_visual'>
+        <geometry>
+          <box><size>1 1 1</size></box>
+        </geometry>
+      </visual>
+    </link>
+
+    <link name='plain_link'/>
+  </model>
+</sdf>

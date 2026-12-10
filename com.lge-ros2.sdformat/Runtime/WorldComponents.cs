@@ -48,8 +48,29 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "atmosphere" };
-            elem.AddAttribute("type", "string", "adiabatic", true);
+            elem.SetAttributeValue("type", "adiabatic");
+            elem.AddValueElement("temperature", Temperature.Kelvin);
+            elem.AddValueElement("pressure", Pressure);
+            elem.AddValueElement("temperature_gradient", TemperatureGradient);
             return elem;
+        }
+    }
+
+    /// <summary>Helpers shared by the ToElement() implementations of the world components.</summary>
+    internal static class WorldElementHelpers
+    {
+        /// <summary>
+        /// Append a &lt;pose&gt; child unless it is the default (zero pose, no relative_to), which is what the
+        /// matching Load() falls back to.
+        /// </summary>
+        public static void AddPose(Element parent, Pose3d pose, string relativeTo)
+        {
+            if (pose == Pose3d.Zero && string.IsNullOrEmpty(relativeTo))
+                return;
+
+            var poseElem = parent.AddValueElement("pose", pose.ToString());
+            if (!string.IsNullOrEmpty(relativeTo))
+                poseElem.SetAttributeValue("relative_to", relativeTo);
         }
     }
 
@@ -64,6 +85,9 @@ namespace SDFormat
         public double CloudHumidity { get; set; } = 0.5;
         public double CloudMeanSize { get; set; } = 0.5;
         public Color CloudAmbient { get; set; } = new(0.8f, 0.8f, 0.8f, 1f);
+
+        /// <summary>URI of a cubemap texture used as the sky; empty for the procedural sky.</summary>
+        public string CubemapUri { get; set; } = string.Empty;
 
         public List<SdfError> Load(Element sdf)
         {
@@ -92,7 +116,30 @@ namespace SDFormat
                 if (ambient?.Value != null) CloudAmbient = ambient.Value.ColorValue;
             }
 
+            var cubemap = sdf.FindElement("cubemap_uri");
+            if (cubemap?.Value != null) CubemapUri = cubemap.Value.GetAsString();
+
             return errors;
+        }
+
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "sky" };
+            elem.AddValueElement("time", Time);
+            elem.AddValueElement("sunrise", Sunrise);
+            elem.AddValueElement("sunset", Sunset);
+
+            var clouds = elem.AddElement("clouds");
+            clouds.AddValueElement("speed", CloudSpeed);
+            clouds.AddValueElement("direction", CloudDirection.Radians);
+            clouds.AddValueElement("humidity", CloudHumidity);
+            clouds.AddValueElement("mean_size", CloudMeanSize);
+            clouds.AddValueElement("ambient", CloudAmbient.ToString());
+
+            if (!string.IsNullOrEmpty(CubemapUri))
+                elem.AddValueElement("cubemap_uri", CubemapUri);
+
+            return elem;
         }
     }
 
@@ -141,6 +188,17 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "scene" };
+            elem.AddValueElement("ambient", Ambient.ToString());
+            elem.AddValueElement("background", Background.ToString());
+            elem.AddValueElement("grid", Grid);
+            elem.AddValueElement("origin_visual", OriginVisual);
+            elem.AddValueElement("shadows", Shadows);
+
+            if (SkySettings != null)
+                elem.InsertElement(SkySettings.ToElement());
+            if (FogSettings != null)
+                elem.InsertElement(FogSettings.ToElement());
+
             return elem;
         }
     }
@@ -172,12 +230,113 @@ namespace SDFormat
 
             return errors;
         }
+
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "fog" };
+            elem.AddValueElement("color", FogColor.ToString());
+            elem.AddValueElement("type", FogType);
+            elem.AddValueElement("start", Start);
+            elem.AddValueElement("end", End);
+            elem.AddValueElement("density", Density);
+            return elem;
+        }
     }
 
-    /// <summary>GUI settings (fullscreen, plugins).</summary>
+    /// <summary>Camera settings that follow a visual (the &lt;track_visual&gt; of a GUI camera).</summary>
+    public class GuiTrackVisual : SdfElement
+    {
+        public string Name { get; set; } = "__default__";
+        public double MinDist { get; set; }
+        public double MaxDist { get; set; }
+        public bool Static { get; set; }
+        public bool UseModelFrame { get; set; } = true;
+        public Vector3d Xyz { get; set; } = new(-5.0, 0.0, 3.0);
+        public bool InheritYaw { get; set; }
+
+        public List<SdfError> Load(Element sdf)
+        {
+            var errors = new List<SdfError>();
+            Element = sdf;
+
+            var name = sdf.FindElement("name");
+            if (name?.Value != null) Name = name.Value.GetAsString();
+            var minDist = sdf.FindElement("min_dist");
+            if (minDist?.Value != null) MinDist = minDist.Value.DoubleValue;
+            var maxDist = sdf.FindElement("max_dist");
+            if (maxDist?.Value != null) MaxDist = maxDist.Value.DoubleValue;
+            var isStatic = sdf.FindElement("static");
+            if (isStatic?.Value != null) Static = isStatic.Value.BoolValue;
+            var useModelFrame = sdf.FindElement("use_model_frame");
+            if (useModelFrame?.Value != null) UseModelFrame = useModelFrame.Value.BoolValue;
+            var xyz = sdf.FindElement("xyz");
+            if (xyz?.Value != null) Xyz = xyz.Value.Vector3dValue;
+            var inheritYaw = sdf.FindElement("inherit_yaw");
+            if (inheritYaw?.Value != null) InheritYaw = inheritYaw.Value.BoolValue;
+
+            return errors;
+        }
+
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "track_visual" };
+            elem.AddValueElement("name", Name);
+            elem.AddValueElement("min_dist", MinDist);
+            elem.AddValueElement("max_dist", MaxDist);
+            elem.AddValueElement("static", Static);
+            elem.AddValueElement("use_model_frame", UseModelFrame);
+            elem.AddValueElement("xyz", Xyz.ToString());
+            elem.AddValueElement("inherit_yaw", InheritYaw);
+            return elem;
+        }
+    }
+
+    /// <summary>The user camera of the GUI.</summary>
+    public class GuiCamera : SdfElement
+    {
+        public string Name { get; set; } = "user_camera";
+        public string ViewController { get; set; } = "orbit";
+        public string ProjectionType { get; set; } = "perspective";
+        public GuiTrackVisual? TrackVisual { get; set; }
+
+        public List<SdfError> Load(Element sdf)
+        {
+            var errors = new List<SdfError>();
+            Element = sdf;
+
+            var nameAttr = sdf.GetAttribute("name");
+            if (nameAttr != null) Name = nameAttr.GetAsString();
+            var viewController = sdf.FindElement("view_controller");
+            if (viewController?.Value != null) ViewController = viewController.Value.GetAsString();
+            var projectionType = sdf.FindElement("projection_type");
+            if (projectionType?.Value != null) ProjectionType = projectionType.Value.GetAsString();
+
+            if (sdf.HasElement("track_visual"))
+            {
+                TrackVisual = new GuiTrackVisual();
+                errors.AddRange(TrackVisual.Load(sdf.FindElement("track_visual")!));
+            }
+
+            return errors;
+        }
+
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "camera" };
+            elem.SetAttributeValue("name", Name);
+            elem.AddValueElement("view_controller", ViewController);
+            elem.AddValueElement("projection_type", ProjectionType);
+            if (TrackVisual != null)
+                elem.InsertElement(TrackVisual.ToElement());
+            return elem;
+        }
+    }
+
+    /// <summary>GUI settings (fullscreen, camera, plugins).</summary>
     public class Gui : SdfElement
     {
         public bool Fullscreen { get; set; }
+        public GuiCamera? Camera { get; set; }
         public List<Plugin> Plugins { get; } = new();
 
         public List<SdfError> Load(Element sdf)
@@ -187,6 +346,12 @@ namespace SDFormat
 
             var fullscreenAttr = sdf.GetAttribute("fullscreen");
             if (fullscreenAttr != null) Fullscreen = fullscreenAttr.BoolValue;
+
+            if (sdf.HasElement("camera"))
+            {
+                Camera = new GuiCamera();
+                errors.AddRange(Camera.Load(sdf.FindElement("camera")!));
+            }
 
             var pluginElem = sdf.FindElement("plugin");
             while (pluginElem != null)
@@ -209,6 +374,11 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "gui" };
+            elem.SetAttributeValue("fullscreen", Fullscreen);
+            if (Camera != null)
+                elem.InsertElement(Camera.ToElement());
+            foreach (var plugin in Plugins)
+                elem.InsertElement(plugin.ToElement());
             return elem;
         }
     }
@@ -290,8 +460,24 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "physics" };
-            elem.AddAttribute("name", "string", "default_physics", false);
-            elem.GetAttribute("name")!.SetFromString(Name);
+            elem.SetAttributeValue("name", Name);
+            elem.SetAttributeValue("default", IsDefault);
+            elem.SetAttributeValue("type", EngineType);
+
+            elem.AddValueElement("max_step_size", MaxStepSize);
+            elem.AddValueElement("real_time_factor", RealTimeFactor);
+            elem.AddValueElement("real_time_update_rate", RealTimeUpdateRate);
+            elem.AddValueElement("max_contacts", MaxContacts);
+
+            if (Ode != null)
+                elem.InsertElement(Ode.ToElement());
+            if (BulletEngine != null)
+                elem.InsertElement(BulletEngine.ToElement());
+            if (SimbodyEngine != null)
+                elem.InsertElement(SimbodyEngine.ToElement());
+            if (DartEngine != null)
+                elem.InsertElement(DartEngine.ToElement());
+
             return elem;
         }
     }
@@ -321,6 +507,16 @@ namespace SDFormat
             if (interp?.Value != null) InterpolateX = interp.Value.BoolValue;
             return errors;
         }
+
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "animation" };
+            elem.SetAttributeValue("name", Name);
+            elem.AddValueElement("filename", Filename);
+            elem.AddValueElement("scale", Scale);
+            elem.AddValueElement("interpolate_x", InterpolateX);
+            return elem;
+        }
     }
 
     /// <summary>A waypoint for an actor trajectory.</summary>
@@ -338,6 +534,14 @@ namespace SDFormat
             var pose = sdf.FindElement("pose");
             if (pose?.Value != null) Pose = pose.Value.Pose3dValue;
             return errors;
+        }
+
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "waypoint" };
+            elem.AddValueElement("time", Time);
+            elem.AddValueElement("pose", Pose.ToString());
+            return elem;
         }
     }
 
@@ -366,8 +570,15 @@ namespace SDFormat
             var typeAttr = sdf.GetAttribute("type");
             if (typeAttr != null) Type = typeAttr.GetAsString();
 
-            var tensionElem = sdf.FindElement("tension");
-            if (tensionElem?.Value != null) Tension = tensionElem.Value.DoubleValue;
+            // The spec makes tension an attribute; a <tension> child is accepted as well.
+            var tensionAttr = sdf.GetAttribute("tension");
+            if (tensionAttr != null)
+                Tension = tensionAttr.DoubleValue;
+            else
+            {
+                var tensionElem = sdf.FindElement("tension");
+                if (tensionElem?.Value != null) Tension = tensionElem.Value.DoubleValue;
+            }
 
             var wpElem = sdf.FindElement("waypoint");
             while (wpElem != null)
@@ -379,6 +590,17 @@ namespace SDFormat
             }
 
             return errors;
+        }
+
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "trajectory" };
+            elem.SetAttributeValue("id", Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            elem.SetAttributeValue("type", Type);
+            elem.SetAttributeValue("tension", Tension);
+            foreach (var waypoint in Waypoints)
+                elem.InsertElement(waypoint.ToElement());
+            return elem;
         }
     }
 
@@ -522,8 +744,34 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "actor" };
-            elem.AddAttribute("name", "string", "", true);
-            elem.GetAttribute("name")!.SetFromString(Name);
+            elem.SetAttributeValue("name", Name);
+            InsertPoseElement(elem);
+
+            if (!string.IsNullOrEmpty(SkinFilename) || SkinScale != 1.0)
+            {
+                var skin = elem.AddElement("skin");
+                skin.AddValueElement("filename", SkinFilename);
+                skin.AddValueElement("scale", SkinScale);
+            }
+
+            foreach (var animation in Animations)
+                elem.InsertElement(animation.ToElement());
+
+            // <script> is required by the spec, so it is always written.
+            var script = elem.AddElement("script");
+            script.AddValueElement("loop", ScriptLoop);
+            script.AddValueElement("delay_start", ScriptDelayStart);
+            script.AddValueElement("auto_start", ScriptAutoStart);
+            foreach (var trajectory in Trajectories)
+                script.InsertElement(trajectory.ToElement());
+
+            foreach (var joint in Joints)
+                elem.InsertElement(joint.ToElement());
+            foreach (var link in Links)
+                elem.InsertElement(link.ToElement());
+            foreach (var plugin in Plugins)
+                elem.InsertElement(plugin.ToElement());
+
             return elem;
         }
     }
@@ -576,8 +824,12 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "road" };
-            elem.AddAttribute("name", "string", "", true);
-            elem.GetAttribute("name")!.SetFromString(Name);
+            elem.SetAttributeValue("name", Name);
+            elem.AddValueElement("width", Width);
+            foreach (var point in Points)
+                elem.AddValueElement("point", point.ToString());
+            if (RoadMaterial != null)
+                elem.InsertElement(RoadMaterial.ToElement());
             return elem;
         }
     }
@@ -608,8 +860,14 @@ namespace SDFormat
         /// <summary>Relative-to frame for the pose.</summary>
         public string PoseRelativeTo { get; set; } = string.Empty;
 
+        /// <summary>True when the population has a &lt;box&gt; region (set by Load; also written when BoxSize differs from the default).</summary>
+        public bool HasBoxRegion { get; set; }
+
         /// <summary>Box region size for distribution.</summary>
         public Vector3d BoxSize { get; set; } = Vector3d.One;
+
+        /// <summary>True when the population has a &lt;cylinder&gt; region (set by Load; also written when the size differs from the default).</summary>
+        public bool HasCylinderRegion { get; set; }
 
         /// <summary>Cylinder region radius for distribution.</summary>
         public double CylinderRadius { get; set; } = 1.0;
@@ -670,6 +928,7 @@ namespace SDFormat
             var box = sdf.FindElement("box");
             if (box != null)
             {
+                HasBoxRegion = true;
                 var size = box.FindElement("size");
                 if (size?.Value != null) BoxSize = size.Value.Vector3dValue;
             }
@@ -678,6 +937,7 @@ namespace SDFormat
             var cyl = sdf.FindElement("cylinder");
             if (cyl != null)
             {
+                HasCylinderRegion = true;
                 var radius = cyl.FindElement("radius");
                 if (radius?.Value != null) CylinderRadius = radius.Value.DoubleValue;
                 var length = cyl.FindElement("length");
@@ -690,8 +950,42 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "population" };
-            elem.AddAttribute("name", "string", "", true);
-            elem.GetAttribute("name")!.SetFromString(Name);
+            elem.SetAttributeValue("name", Name);
+            elem.AddValueElement("model_count", ModelCount);
+
+            // Rows, columns and step belong to the grid distribution; they are written whenever they are not
+            // what Load() falls back to, so no value is lost whichever distribution type is set.
+            var distribution = elem.AddElement("distribution");
+            distribution.AddValueElement("type", Distribution);
+            if (Distribution == "grid" || GridRows != 1 || GridCols != 1 || GridStep != Vector3d.One)
+            {
+                distribution.AddValueElement("rows", GridRows);
+                distribution.AddValueElement("cols", GridCols);
+                distribution.AddValueElement("step", GridStep.ToString());
+            }
+
+            WorldElementHelpers.AddPose(elem, RawPose, PoseRelativeTo);
+
+            if (!string.IsNullOrEmpty(ModelName))
+            {
+                // Load() reads only the model name; keep the rest of a loaded <model> as it was.
+                var loaded = Element?.FindElement("model");
+                if (loaded != null && loaded.GetAttribute("name")?.GetAsString() == ModelName)
+                    elem.InsertElement(loaded.Clone());
+                else
+                    elem.AddElement("model").SetAttributeValue("name", ModelName);
+            }
+
+            if (HasBoxRegion || BoxSize != Vector3d.One)
+                elem.AddElement("box").AddValueElement("size", BoxSize.ToString());
+
+            if (HasCylinderRegion || CylinderRadius != 1.0 || CylinderLength != 1.0)
+            {
+                var cylinder = elem.AddElement("cylinder");
+                cylinder.AddValueElement("radius", CylinderRadius);
+                cylinder.AddValueElement("length", CylinderLength);
+            }
+
             return elem;
         }
     }
@@ -709,6 +1003,9 @@ namespace SDFormat
 
         /// <summary>Number of steps to wait before checking grasp.</summary>
         public int GraspCheckAttachSteps { get; set; } = 20;
+
+        /// <summary>Number of steps to wait before releasing a grasp.</summary>
+        public int GraspCheckDetachSteps { get; set; } = 40;
 
         /// <summary>Gripper link names.</summary>
         public List<string> GripperLinks { get; } = new();
@@ -733,6 +1030,9 @@ namespace SDFormat
 
                 var attachSteps = graspCheck.FindElement("attach_steps");
                 if (attachSteps?.Value != null) GraspCheckAttachSteps = attachSteps.Value.IntValue;
+
+                var detachSteps = graspCheck.FindElement("detach_steps");
+                if (detachSteps?.Value != null) GraspCheckDetachSteps = detachSteps.Value.IntValue;
             }
 
             // Gripper links
@@ -754,8 +1054,17 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "gripper" };
-            elem.AddAttribute("name", "string", "", true);
-            elem.GetAttribute("name")!.SetFromString(Name);
+            elem.SetAttributeValue("name", Name);
+
+            var graspCheck = elem.AddElement("grasp_check");
+            graspCheck.AddValueElement("detach_steps", GraspCheckDetachSteps);
+            graspCheck.AddValueElement("attach_steps", GraspCheckAttachSteps);
+            graspCheck.AddValueElement("min_contact_count", GraspCheckMinContactCount);
+
+            foreach (var link in GripperLinks)
+                elem.AddValueElement("gripper_link", link);
+            elem.AddValueElement("palm_link", PalmLink);
+
             return elem;
         }
     }
@@ -795,6 +1104,8 @@ namespace SDFormat
                 if (sor?.Value != null) SolverSor = sor.Value.DoubleValue;
                 var preconIters = solver.FindElement("precon_iters");
                 if (preconIters?.Value != null) SolverPreconIters = preconIters.Value.DoubleValue;
+                var islandThreads = solver.FindElement("island_threads");
+                if (islandThreads?.Value != null) SolverIslandThreads = islandThreads.Value.IntValue;
             }
 
             var constraints = sdf.FindElement("constraints");
@@ -811,6 +1122,26 @@ namespace SDFormat
             }
 
             return errors;
+        }
+
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "ode" };
+
+            var solver = elem.AddElement("solver");
+            solver.AddValueElement("type", SolverType);
+            solver.AddValueElement("island_threads", SolverIslandThreads);
+            solver.AddValueElement("iters", SolverIters);
+            solver.AddValueElement("precon_iters", SolverPreconIters);
+            solver.AddValueElement("sor", SolverSor);
+
+            var constraints = elem.AddElement("constraints");
+            constraints.AddValueElement("cfm", ConstraintsCfm);
+            constraints.AddValueElement("erp", ConstraintsErp);
+            constraints.AddValueElement("contact_max_correcting_vel", ConstraintsContactMaxCorrectingVel);
+            constraints.AddValueElement("contact_surface_layer", ConstraintsContactSurfaceLayer);
+
+            return elem;
         }
     }
 
@@ -864,6 +1195,26 @@ namespace SDFormat
             }
 
             return errors;
+        }
+
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "bullet" };
+
+            var solver = elem.AddElement("solver");
+            solver.AddValueElement("type", SolverType);
+            solver.AddValueElement("min_step_size", SolverMinStepSize);
+            solver.AddValueElement("iters", SolverIters);
+            solver.AddValueElement("sor", SolverSor);
+
+            var constraints = elem.AddElement("constraints");
+            constraints.AddValueElement("cfm", ConstraintsCfm);
+            constraints.AddValueElement("erp", ConstraintsErp);
+            constraints.AddValueElement("contact_surface_layer", ConstraintsContactSurfaceLayer);
+            constraints.AddValueElement("split_impulse", ConstraintsSplitImpulse);
+            constraints.AddValueElement("split_impulse_penetration_threshold", ConstraintsSplitImpulsePenetrationThreshold);
+
+            return elem;
         }
     }
 
@@ -919,6 +1270,26 @@ namespace SDFormat
 
             return errors;
         }
+
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "simbody" };
+            elem.AddValueElement("accuracy", Accuracy);
+            elem.AddValueElement("max_transient_velocity", MaxTransientVelocity);
+
+            var contact = elem.AddElement("contact");
+            contact.AddValueElement("stiffness", ContactStiffness);
+            contact.AddValueElement("dissipation", ContactDissipation);
+            contact.AddValueElement("plastic_coef_restitution", ContactPlasticCoefRestitution);
+            contact.AddValueElement("plastic_impact_velocity", ContactPlasticImpactVelocity);
+            contact.AddValueElement("static_friction", ContactStaticFriction);
+            contact.AddValueElement("dynamic_friction", ContactDynamicFriction);
+            contact.AddValueElement("viscous_friction", ContactViscousFriction);
+            contact.AddValueElement("override_impact_capture_velocity", ContactOverrideImpactCaptureVelocity);
+            contact.AddValueElement("override_stiction_transition_velocity", ContactOverrideStictionTransitionVelocity);
+
+            return elem;
+        }
     }
 
     /// <summary>DART solver parameters for a physics profile.</summary>
@@ -943,6 +1314,14 @@ namespace SDFormat
             if (collision?.Value != null) CollisionDetector = collision.Value.GetAsString();
 
             return errors;
+        }
+
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "dart" };
+            elem.AddElement("solver").AddValueElement("solver_type", Solver);
+            elem.AddValueElement("collision_detector", CollisionDetector);
+            return elem;
         }
     }
 }

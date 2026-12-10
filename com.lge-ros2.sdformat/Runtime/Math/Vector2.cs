@@ -41,14 +41,14 @@ namespace SDFormat.Math
         public bool Equals(Vector2d other) => X == other.X && Y == other.Y;
         public override bool Equals(object? obj) => obj is Vector2d v && Equals(v);
         public override int GetHashCode() => HashCode.Combine(X, Y);
-        public override string ToString() => $"{X} {Y}";
+        public override string ToString() => System.FormattableString.Invariant($"{X} {Y}");
 
         public static Vector2d Parse(string s)
         {
             var parts = s.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 2)
                 throw new FormatException($"Cannot parse Vector2d from '{s}'");
-            return new Vector2d(double.Parse(parts[0]), double.Parse(parts[1]));
+            return new Vector2d(double.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture));
         }
     }
 
@@ -72,6 +72,6 @@ namespace SDFormat.Math
         public bool Equals(Vector2i other) => X == other.X && Y == other.Y;
         public override bool Equals(object? obj) => obj is Vector2i v && Equals(v);
         public override int GetHashCode() => HashCode.Combine(X, Y);
-        public override string ToString() => $"{X} {Y}";
+        public override string ToString() => System.FormattableString.Invariant($"{X} {Y}");
     }
 }

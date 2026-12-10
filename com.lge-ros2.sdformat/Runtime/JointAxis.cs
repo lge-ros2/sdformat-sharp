@@ -151,20 +151,45 @@ namespace SDFormat
             return errors;
         }
 
-        /// <summary>Convert to an SDF element.</summary>
+        /// <summary>
+        /// Convert to an SDF element: &lt;axis&gt; for index 0, &lt;axis2&gt; otherwise.
+        /// Like libsdformat, xyz, dynamics and limit are always written (infinite limits as inf);
+        /// mimic only when set.
+        /// </summary>
         public Element ToElement(int index = 0)
         {
             var elem = new Element { Name = index == 0 ? "axis" : "axis2" };
 
-            var xyzChild = new Element { Name = "xyz" };
-            xyzChild.AddValue("vector3", "0 0 1", true);
-            xyzChild.Set(Xyz.ToString());
+            var xyzChild = elem.AddValueElement("xyz", Xyz.ToString());
             if (!string.IsNullOrEmpty(XyzExpressedIn))
+                xyzChild.SetAttributeValue("expressed_in", XyzExpressedIn);
+
+            var dynamics = new Element { Name = "dynamics" };
+            dynamics.AddValueElement("damping", Damping);
+            dynamics.AddValueElement("friction", Friction);
+            dynamics.AddValueElement("spring_reference", SpringReference);
+            dynamics.AddValueElement("spring_stiffness", SpringStiffness);
+            elem.InsertElement(dynamics);
+
+            var limit = new Element { Name = "limit" };
+            limit.AddValueElement("lower", Lower);
+            limit.AddValueElement("upper", Upper);
+            limit.AddValueElement("effort", Effort);
+            limit.AddValueElement("velocity", MaxVelocity);
+            limit.AddValueElement("stiffness", Stiffness);
+            limit.AddValueElement("dissipation", Dissipation);
+            elem.InsertElement(limit);
+
+            if (Mimic != null)
             {
-                xyzChild.AddAttribute("expressed_in", "string", "", false);
-                xyzChild.GetAttribute("expressed_in")!.SetFromString(XyzExpressedIn);
+                var mimic = new Element { Name = "mimic" };
+                mimic.SetAttributeValue("joint", Mimic.Joint);
+                mimic.SetAttributeValue("axis", Mimic.Axis);
+                mimic.AddValueElement("multiplier", Mimic.Multiplier);
+                mimic.AddValueElement("offset", Mimic.Offset);
+                mimic.AddValueElement("reference", Mimic.Reference);
+                elem.InsertElement(mimic);
             }
-            elem.InsertElement(xyzChild);
 
             return elem;
         }

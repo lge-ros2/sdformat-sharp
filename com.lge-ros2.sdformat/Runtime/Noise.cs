@@ -43,16 +43,13 @@ namespace SDFormat
             var errors = new List<SdfError>();
             Element = sdf;
 
-            var typeAttr = sdf.GetAttribute("type");
-            if (typeAttr != null)
-            {
-                Type = typeAttr.GetAsString() switch
-                {
-                    "gaussian" => NoiseType.Gaussian,
-                    "gaussian_quantized" => NoiseType.GaussianQuantized,
-                    _ => NoiseType.None,
-                };
-            }
+            // The type is an attribute in noise.sdf, but the noise of a camera or lidar carries it
+            // as a <type> child.
+            var typeStr = sdf.GetAttribute("type")?.GetAsString();
+            if (typeStr == null)
+                typeStr = sdf.FindElement("type")?.Value?.GetAsString();
+            if (typeStr != null)
+                Type = ParseType(typeStr);
 
             var mean = sdf.FindElement("mean");
             if (mean?.Value != null) Mean = mean.Value.DoubleValue;
@@ -72,18 +69,72 @@ namespace SDFormat
             return errors;
         }
 
-        /// <summary>Convert to an SDF element.</summary>
+        private static NoiseType ParseType(string type) => type switch
+        {
+            "gaussian" => NoiseType.Gaussian,
+            "gaussian_quantized" => NoiseType.GaussianQuantized,
+            _ => NoiseType.None,
+        };
+
+        private string TypeString => Type switch
+        {
+            NoiseType.Gaussian => "gaussian",
+            NoiseType.GaussianQuantized => "gaussian_quantized",
+            _ => "none",
+        };
+
+        /// <summary>True if all fields have the same values as in <paramref name="other"/>.</summary>
+        public bool Equals(Noise? other) =>
+            other != null &&
+            Type == other.Type &&
+            Mean == other.Mean &&
+            StdDev == other.StdDev &&
+            BiasMean == other.BiasMean &&
+            BiasStdDev == other.BiasStdDev &&
+            Precision == other.Precision &&
+            DynamicBiasStdDev == other.DynamicBiasStdDev &&
+            DynamicBiasCorrelationTime == other.DynamicBiasCorrelationTime;
+
+        /// <summary>True if this is a default noise (type none, all values zero).</summary>
+        public bool IsDefault => Equals(new Noise());
+
+        /// <summary>
+        /// Convert to an SDF element (noise.sdf): the type attribute and all noise parameters,
+        /// like libsdformat's Noise::ToElement().
+        /// </summary>
         public Element ToElement()
         {
             var elem = new Element { Name = "noise" };
-            string typeStr = Type switch
-            {
-                NoiseType.Gaussian => "gaussian",
-                NoiseType.GaussianQuantized => "gaussian_quantized",
-                _ => "none"
-            };
             elem.AddAttribute("type", "string", "none", true);
-            elem.GetAttribute("type")!.SetFromString(typeStr);
+            elem.GetAttribute("type")!.SetFromString(TypeString);
+            elem.AddValueElement("mean", Mean);
+            elem.AddValueElement("stddev", StdDev);
+            elem.AddValueElement("bias_mean", BiasMean);
+            elem.AddValueElement("bias_stddev", BiasStdDev);
+            elem.AddValueElement("dynamic_bias_stddev", DynamicBiasStdDev);
+            elem.AddValueElement("dynamic_bias_correlation_time", DynamicBiasCorrelationTime);
+            elem.AddValueElement("precision", Precision);
+            return elem;
+        }
+
+        /// <summary>
+        /// Convert to the &lt;noise&gt; of a camera or lidar. Those have their own description in the spec:
+        /// the type is a &lt;type&gt; child instead of an attribute and only mean and stddev are defined,
+        /// like libsdformat's Camera/Lidar::ToElement(). The other parameters are written only when they
+        /// are set, so that no loaded field is lost.
+        /// </summary>
+        internal Element ToCameraLidarElement()
+        {
+            var elem = new Element { Name = "noise" };
+            elem.AddValueElement("type", TypeString);
+            elem.AddValueElement("mean", Mean);
+            elem.AddValueElement("stddev", StdDev);
+            if (BiasMean != 0) elem.AddValueElement("bias_mean", BiasMean);
+            if (BiasStdDev != 0) elem.AddValueElement("bias_stddev", BiasStdDev);
+            if (DynamicBiasStdDev != 0) elem.AddValueElement("dynamic_bias_stddev", DynamicBiasStdDev);
+            if (DynamicBiasCorrelationTime != 0)
+                elem.AddValueElement("dynamic_bias_correlation_time", DynamicBiasCorrelationTime);
+            if (Precision != 0) elem.AddValueElement("precision", Precision);
             return elem;
         }
     }

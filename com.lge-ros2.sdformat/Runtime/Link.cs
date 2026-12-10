@@ -146,6 +146,16 @@ namespace SDFormat
         }
         public void ClearLights() => Lights.Clear();
 
+        /// <summary>Element names of the 21 unique fluid added mass entries, in storage order.</summary>
+        private static readonly string[] FluidAddedMassNames = {
+            "xx", "xy", "xz", "xp", "xq", "xr",
+            "yy", "yz", "yp", "yq", "yr",
+            "zz", "zp", "zq", "zr",
+            "pp", "pq", "pr",
+            "qq", "qr",
+            "rr"
+        };
+
         /// <summary>Load from an SDF element.</summary>
         public List<SdfError> Load(Element sdf)
         {
@@ -237,14 +247,7 @@ namespace SDFormat
                 if (fluidAddedMass != null)
                 {
                     FluidAddedMass = new double[21];
-                    string[] names = {
-                        "xx", "xy", "xz", "xp", "xq", "xr",
-                        "yy", "yz", "yp", "yq", "yr",
-                        "zz", "zp", "zq", "zr",
-                        "pp", "pq", "pr",
-                        "qq", "qr",
-                        "rr"
-                    };
+                    var names = FluidAddedMassNames;
                     for (int i = 0; i < names.Length; i++)
                     {
                         var fam = fluidAddedMass.FindElement(names[i]);
@@ -343,29 +346,100 @@ namespace SDFormat
             elem.AddAttribute("name", "string", "", true);
             elem.GetAttribute("name")!.SetFromString(Name);
 
-            if (RawPose != Pose3d.Zero)
+            InsertPoseElement(elem);
+
+            // Always written, as libsdformat does.
+            elem.AddValueElement("enable_wind", EnableWind);
+            elem.AddValueElement("kinematic", Kinematic);
+
+            // Written only when they differ from the SDF default.
+            if (!EnableGravity) elem.AddValueElement("gravity", false);
+            if (SelfCollide) elem.AddValueElement("self_collide", true);
+            if (MustBeBaseLink) elem.AddValueElement("must_be_base_link", true);
+
+            if (VelocityDecayLinear != 0.0 || VelocityDecayAngular != 0.0)
             {
-                var poseChild = new Element { Name = "pose" };
-                poseChild.AddValue("pose", "0 0 0 0 0 0", false);
-                poseChild.Set(RawPose.ToString());
-                if (!string.IsNullOrEmpty(PoseRelativeTo))
-                {
-                    poseChild.AddAttribute("relative_to", "string", "", false);
-                    poseChild.GetAttribute("relative_to")!.SetFromString(PoseRelativeTo);
-                }
-                elem.InsertElement(poseChild);
+                var decay = new Element { Name = "velocity_decay" };
+                decay.AddValueElement("linear", VelocityDecayLinear);
+                decay.AddValueElement("angular", VelocityDecayAngular);
+                elem.InsertElement(decay);
             }
 
-            foreach (var visual in Visuals)
-                elem.InsertElement(visual.ToElement());
+            // libsdformat always writes <inertial>, but its default inertial is mass 1; here the default is all
+            // zeros, and writing "mass 0" for a link that never had an <inertial> would turn it into an invalid one.
+            if (HasInertialData())
+                elem.InsertElement(InertialToElement());
+
             foreach (var collision in Collisions)
                 elem.InsertElement(collision.ToElement());
-            foreach (var sensor in Sensors)
-                elem.InsertElement(sensor.ToElement());
             foreach (var light in Lights)
                 elem.InsertElement(light.ToElement());
+            foreach (var emitter in ParticleEmitters)
+                elem.InsertElement(emitter.Clone());
+            foreach (var projector in Projectors)
+                elem.InsertElement(projector.Clone());
+            foreach (var sensor in Sensors)
+                elem.InsertElement(sensor.ToElement());
+            foreach (var visual in Visuals)
+                elem.InsertElement(visual.ToElement());
+
+            if (!string.IsNullOrEmpty(BatteryName) || BatteryVoltage != 0.0)
+            {
+                var battery = new Element { Name = "battery" };
+                battery.SetAttributeValue("name", BatteryName);
+                battery.AddValueElement("voltage", BatteryVoltage);
+                elem.InsertElement(battery);
+            }
+
+            if (HasAudioSink)
+                elem.InsertElement(new Element { Name = "audio_sink" });
+
+            foreach (var source in AudioSources)
+                elem.InsertElement(source.ToElement());
 
             return elem;
+        }
+
+        private bool HasInertialData() =>
+            AutoInertia || Density.HasValue || AutoInertiaParams != null || FluidAddedMass != null ||
+            Inertial.Mass != 0.0 || Inertial.Pose != Pose3d.Zero ||
+            Inertial.Ixx != 0.0 || Inertial.Iyy != 0.0 || Inertial.Izz != 0.0 ||
+            Inertial.Ixy != 0.0 || Inertial.Ixz != 0.0 || Inertial.Iyz != 0.0;
+
+        /// <summary>Build the &lt;inertial&gt; element. <c>Inertial</c> lives in Math, so it is written from here.</summary>
+        private Element InertialToElement()
+        {
+            var inertial = new Element { Name = "inertial" };
+            if (AutoInertia)
+                inertial.SetAttributeValue("auto", true);
+
+            inertial.AddValueElement("pose", Inertial.Pose.ToString());
+            inertial.AddValueElement("mass", Inertial.Mass);
+
+            var inertia = new Element { Name = "inertia" };
+            inertia.AddValueElement("ixx", Inertial.Ixx);
+            inertia.AddValueElement("ixy", Inertial.Ixy);
+            inertia.AddValueElement("ixz", Inertial.Ixz);
+            inertia.AddValueElement("iyy", Inertial.Iyy);
+            inertia.AddValueElement("iyz", Inertial.Iyz);
+            inertia.AddValueElement("izz", Inertial.Izz);
+            inertial.InsertElement(inertia);
+
+            if (Density.HasValue)
+                inertial.AddValueElement("density", Density.Value);
+
+            if (AutoInertiaParams != null)
+                inertial.InsertElement(AutoInertiaParams.Clone());
+
+            if (FluidAddedMass != null)
+            {
+                var fluid = new Element { Name = "fluid_added_mass" };
+                for (int i = 0; i < FluidAddedMassNames.Length && i < FluidAddedMass.Length; i++)
+                    fluid.AddValueElement(FluidAddedMassNames[i], FluidAddedMass[i]);
+                inertial.InsertElement(fluid);
+            }
+
+            return inertial;
         }
     }
 
@@ -435,6 +509,29 @@ namespace SDFormat
             }
 
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "audio_source" };
+            elem.AddValueElement("uri", Uri);
+            elem.AddValueElement("pitch", Pitch);
+            elem.AddValueElement("gain", Gain);
+            elem.AddValueElement("loop", Loop);
+            if (InnerAngle != 0.0) elem.AddValueElement("inner_angle", InnerAngle);
+            if (OuterAngle != 0.0) elem.AddValueElement("outer_angle", OuterAngle);
+            if (Falloff != 0.0) elem.AddValueElement("falloff", Falloff);
+
+            if (ContactSurfaces.Count > 0)
+            {
+                var contact = new Element { Name = "contact" };
+                foreach (var surface in ContactSurfaces)
+                    contact.AddValueElement("collision", surface);
+                elem.InsertElement(contact);
+            }
+
+            return elem;
         }
     }
 }

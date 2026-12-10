@@ -32,15 +32,15 @@ namespace SDFormat.Math
             R == other.R && G == other.G && B == other.B && A == other.A;
         public override bool Equals(object? obj) => obj is Color c && Equals(c);
         public override int GetHashCode() => HashCode.Combine(R, G, B, A);
-        public override string ToString() => $"{R} {G} {B} {A}";
+        public override string ToString() => System.FormattableString.Invariant($"{R} {G} {B} {A}");
 
         public static Color Parse(string s)
         {
             var parts = s.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 3)
                 throw new FormatException($"Cannot parse Color from '{s}'");
-            float a = parts.Length >= 4 ? float.Parse(parts[3]) : 1f;
-            return new Color(float.Parse(parts[0]), float.Parse(parts[1]), float.Parse(parts[2]), a);
+            float a = parts.Length >= 4 ? float.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture) : 1f;
+            return new Color(float.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture), a);
         }
     }
 
@@ -74,7 +74,7 @@ namespace SDFormat.Math
         public override bool Equals(object? obj) => obj is Angle a && Equals(a);
         public override int GetHashCode() => Radians.GetHashCode();
         public int CompareTo(Angle other) => Radians.CompareTo(other.Radians);
-        public override string ToString() => $"{Radians}";
+        public override string ToString() => System.FormattableString.Invariant($"{Radians}");
     }
 
     /// <summary>
@@ -98,7 +98,7 @@ namespace SDFormat.Math
         public bool Equals(Temperature other) => Kelvin == other.Kelvin;
         public override bool Equals(object? obj) => obj is Temperature t && Equals(t);
         public override int GetHashCode() => Kelvin.GetHashCode();
-        public override string ToString() => $"{Kelvin}";
+        public override string ToString() => System.FormattableString.Invariant($"{Kelvin}");
     }
 
     /// <summary>
@@ -179,7 +179,7 @@ namespace SDFormat.Math
             Seconds == other.Seconds && Nanoseconds == other.Nanoseconds;
         public override bool Equals(object? obj) => obj is SdfTime t && Equals(t);
         public override int GetHashCode() => HashCode.Combine(Seconds, Nanoseconds);
-        public override string ToString() => $"{Seconds} {Nanoseconds}";
+        public override string ToString() => System.FormattableString.Invariant($"{Seconds} {Nanoseconds}");
 
         public static bool operator ==(SdfTime a, SdfTime b) => a.Equals(b);
         public static bool operator !=(SdfTime a, SdfTime b) => !a.Equals(b);

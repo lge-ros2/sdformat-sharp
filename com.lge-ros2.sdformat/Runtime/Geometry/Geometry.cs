@@ -172,6 +172,16 @@ namespace SDFormat
                 case GeometryType.Heightmap when HeightmapShape != null:
                     elem.InsertElement(HeightmapShape.ToElement());
                     break;
+                case GeometryType.Polyline:
+                    foreach (var polyline in PolylineShape)
+                        elem.InsertElement(polyline.ToElement());
+                    break;
+                case GeometryType.Image when ImageShapeData != null:
+                    elem.InsertElement(ImageShapeData.ToElement());
+                    break;
+                case GeometryType.Empty:
+                    elem.InsertElement(new Element { Name = "empty" });
+                    break;
             }
 
             return elem;

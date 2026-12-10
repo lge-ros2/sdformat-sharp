@@ -83,6 +83,57 @@ namespace SDFormat
 
             return errors;
         }
+
+        /// <summary>
+        /// Convert to a &lt;metal&gt; or &lt;specular&gt; element, depending on <see cref="Type"/>.
+        /// Only the entries that the SDF spec defines for that workflow are written.
+        /// </summary>
+        public Element ToElement()
+        {
+            var metal = Type == PbrWorkflowType.Metal;
+            var elem = new Element { Name = metal ? "metal" : "specular" };
+
+            AddMap(elem, "albedo_map", AlbedoMap);
+            if (metal)
+            {
+                AddMap(elem, "roughness_map", RoughnessMap);
+                elem.AddValueElement("roughness", Roughness);
+                AddMap(elem, "metalness_map", MetalnessMap);
+                elem.AddValueElement("metalness", Metalness);
+            }
+            else
+            {
+                AddMap(elem, "specular_map", SpecularMap);
+                AddMap(elem, "glossiness_map", GlossinessMap);
+                elem.AddValueElement("glossiness", Glossiness);
+            }
+            AddMap(elem, "environment_map", EnvironmentMap);
+            AddMap(elem, "ambient_occlusion_map", AmbientOcclusionMap);
+
+            if (NormalMap.Length > 0 || NormalMapType != NormalMapSpace.Tangent)
+            {
+                var normal = elem.AddValueElement("normal_map", NormalMap);
+                normal.SetAttributeValue("type", NormalMapType == NormalMapSpace.Object ? "object" : "tangent");
+            }
+
+            AddMap(elem, "emissive_map", EmissiveMap);
+
+            if (LightMap.Length > 0 || LightMapTexCoordSet != 0)
+            {
+                var light = elem.AddValueElement("light_map", LightMap);
+                light.SetAttributeValue("uv_set",
+                    LightMapTexCoordSet.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            return elem;
+        }
+
+        /// <summary>Write a texture map entry; maps that are not set stay out of the output.</summary>
+        private static void AddMap(Element parent, string name, string value)
+        {
+            if (value.Length > 0)
+                parent.AddValueElement(name, value);
+        }
     }
     public class Pbr : SdfElement
     {
@@ -117,6 +168,23 @@ namespace SDFormat
             }
 
             return errors;
+        }
+
+        /// <summary>Convert to a &lt;pbr&gt; element holding the metal and/or specular workflow.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "pbr" };
+            if (_workflows.TryGetValue(PbrWorkflowType.Metal, out var metal))
+            {
+                metal.Type = PbrWorkflowType.Metal;
+                elem.InsertElement(metal.ToElement());
+            }
+            if (_workflows.TryGetValue(PbrWorkflowType.Specular, out var specular))
+            {
+                specular.Type = PbrWorkflowType.Specular;
+                elem.InsertElement(specular.ToElement());
+            }
+            return elem;
         }
     }
 
@@ -211,8 +279,9 @@ namespace SDFormat
                     Shader = typeStr switch
                     {
                         "vertex" => ShaderType.Vertex,
-                        "normal_map_objectspace" => ShaderType.NormalMapObjectSpace,
-                        "normal_map_tangentspace" => ShaderType.NormalMapTangentSpace,
+                        // The SDF spec spells these with an underscore; the old spelling is kept for old files.
+                        "normal_map_object_space" or "normal_map_objectspace" => ShaderType.NormalMapObjectSpace,
+                        "normal_map_tangent_space" or "normal_map_tangentspace" => ShaderType.NormalMapTangentSpace,
                         _ => ShaderType.Pixel,
                     };
                 }
@@ -233,6 +302,50 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "material" };
+
+            elem.AddValueElement("ambient", Ambient.ToString());
+            elem.AddValueElement("diffuse", Diffuse.ToString());
+            elem.AddValueElement("specular", Specular.ToString());
+            elem.AddValueElement("emissive", Emissive.ToString());
+            elem.AddValueElement("render_order", SdfFloat.ToDouble(RenderOrder));
+            elem.AddValueElement("lighting", Lighting);
+            elem.AddValueElement("double_sided", DoubleSided);
+            if (Shininess != 0.0)
+                elem.AddValueElement("shininess", Shininess);
+
+            // Script, if set
+            if (ScriptName.Length > 0 || ScriptUri.Length > 0)
+            {
+                var script = new Element { Name = "script" };
+                script.AddValueElement("uri", ScriptUri);
+                script.AddValueElement("name", ScriptName);
+                elem.InsertElement(script);
+            }
+
+            // Shader properties
+            var shader = new Element { Name = "shader" };
+            switch (Shader)
+            {
+                case ShaderType.Vertex:
+                    shader.SetAttributeValue("type", "vertex");
+                    break;
+                case ShaderType.NormalMapObjectSpace:
+                    shader.SetAttributeValue("type", "normal_map_object_space");
+                    break;
+                case ShaderType.NormalMapTangentSpace:
+                    shader.SetAttributeValue("type", "normal_map_tangent_space");
+                    break;
+                default:
+                    shader.SetAttributeValue("type", "pixel");
+                    break;
+            }
+            if (NormalMap.Length > 0)
+                shader.AddValueElement("normal_map", NormalMap);
+            elem.InsertElement(shader);
+
+            if (PbrMaterial != null)
+                elem.InsertElement(PbrMaterial.ToElement());
+
             return elem;
         }
     }

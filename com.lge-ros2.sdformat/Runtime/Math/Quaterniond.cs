@@ -122,7 +122,7 @@ namespace SDFormat.Math
             W == other.W && X == other.X && Y == other.Y && Z == other.Z;
         public override bool Equals(object? obj) => obj is Quaterniond q && Equals(q);
         public override int GetHashCode() => HashCode.Combine(W, X, Y, Z);
-        public override string ToString() => $"{W} {X} {Y} {Z}";
+        public override string ToString() => System.FormattableString.Invariant($"{W} {X} {Y} {Z}");
 
         public static Quaterniond Parse(string s)
         {
@@ -130,10 +130,10 @@ namespace SDFormat.Math
             if (parts.Length < 4)
                 throw new FormatException($"Cannot parse Quaterniond from '{s}'");
             return new Quaterniond(
-                double.Parse(parts[0]),
-                double.Parse(parts[1]),
-                double.Parse(parts[2]),
-                double.Parse(parts[3]));
+                double.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture),
+                double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
+                double.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture),
+                double.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture));
         }
     }
 }

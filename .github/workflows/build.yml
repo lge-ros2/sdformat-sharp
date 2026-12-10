@@ -1,0 +1,149 @@
+name: build
+
+on:
+  push:
+    branches: [main, 'feature/**']
+    # Release tags are the bare package version, as the existing tags (16.0.1, 16.0.1-hotfix.3): no "v" prefix.
+    tags: ['[0-9]+.[0-9]+.[0-9]+*']
+  pull_request:
+  workflow_dispatch:
+
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  PACKAGE: com.lge-ros2.sdformat
+
+jobs:
+  # src/SDFormat compiles the Unity package's Runtime sources for net8.0 and for netstandard2.1 + C# 9,
+  # the language level Unity builds the package with, so this job also catches C# that Unity cannot compile.
+  dotnet:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: Build (net8.0, netstandard2.1)
+        run: dotnet build src/SDFormat -c Release
+      - name: Test
+        run: dotnet test src/SDFormat.Tests -c Release --logger "console;verbosity=normal"
+      - name: Examples
+        # The examples print "Results: N passed, M failed" and always exit 0.
+        run: |
+          dotnet run --project examples -c Release -- 0 | tee examples.log
+          if grep -E 'Results: [0-9]+ passed, [1-9][0-9]* failed' examples.log; then
+            echo "::error::examples reported failures"
+            exit 1
+          fi
+
+  # The checks Unity does on import, without Unity: every asset has a .meta, no .meta is left without its asset,
+  # GUIDs are unique, asmdef/package.json parse, and the version is the same everywhere.
+  package:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate the Unity package
+        run: |
+          python3 - <<'EOF'
+          import json, os, re, sys, xml.etree.ElementTree as ET
+
+          pkg = os.environ["PACKAGE"]
+          errors = []
+
+          # Unity ignores hidden entries and anything ending in "~" (Samples~, Documentation~).
+          def ignored(name):
+              return name.startswith(".") or name.endswith("~")
+
+          guids = {}
+          for root, dirs, files in os.walk(pkg):
+              dirs[:] = [d for d in dirs if not ignored(d)]
+              for name in dirs + [f for f in files if not f.endswith(".meta") and not ignored(f)]:
+                  path = os.path.join(root, name)
+                  if not os.path.exists(path + ".meta"):
+                      errors.append(f"missing {path}.meta")
+              for f in files:
+                  if not f.endswith(".meta"):
+                      continue
+                  meta = os.path.join(root, f)
+                  if not os.path.exists(meta[:-5]):
+                      errors.append(f"orphan {meta}")
+                  m = re.search(r"^guid: ([0-9a-f]{32})$", open(meta).read(), re.M)
+                  if not m:
+                      errors.append(f"no guid in {meta}")
+                  elif m.group(1) in guids:
+                      errors.append(f"duplicate guid {m.group(1)}: {meta}, {guids[m.group(1)]}")
+                  else:
+                      guids[m.group(1)] = meta
+
+          for root, _, files in os.walk(pkg):
+              for f in files:
+                  if f.endswith(".asmdef"):
+                      try:
+                          json.load(open(os.path.join(root, f)))
+                      except ValueError as e:
+                          errors.append(f"{root}/{f}: {e}")
+
+          version = json.load(open(f"{pkg}/package.json"))["version"]
+          csproj = ET.parse("src/SDFormat/SDFormat.csproj").getroot().find(".//Version").text
+          if csproj != version:
+              errors.append(f"SDFormat.csproj Version {csproj} != package.json version {version}")
+          if not re.search(rf"^## \[{re.escape(version)}\]", open(f"{pkg}/CHANGELOG.md").read(), re.M):
+              errors.append(f"CHANGELOG.md has no section for {version}")
+
+          for e in errors:
+              print(f"::error::{e}")
+          print(f"{len(guids)} .meta files checked, version {version}")
+          sys.exit(1 if errors else 0)
+          EOF
+
+  # Pure C# package: unlike the native packages there are no binaries to add, so upm/<version> points at the
+  # same commit as <version>. It is still pushed so the package installs with the same UPM URL form as the
+  # other LGE-ROS2 packages: "...git?path=/com.lge-ros2.sdformat#upm/16.1.0".
+  release:
+    if: github.ref_type == 'tag'
+    needs: [dotnet, package]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Tag matches package.json
+        run: |
+          pkg=$(python3 -c "import json;print(json.load(open('${PACKAGE}/package.json'))['version'])")
+          if [ "$pkg" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package.json version $pkg"
+            exit 1
+          fi
+      - name: Release notes from CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME}"
+          # The "## [x.y.z]" section of this version, without its heading.
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' "${PACKAGE}/CHANGELOG.md" > release_notes.md
+          if ! grep -q '[^[:space:]]' release_notes.md; then
+            echo "CHANGELOG.md has no section for $version"
+            exit 1
+          fi
+          {
+            echo
+            echo "UPM: \`https://github.com/${GITHUB_REPOSITORY}.git?path=/${PACKAGE}#upm/${GITHUB_REF_NAME}\`"
+          } >> release_notes.md
+          cat release_notes.md
+      - name: Package tarball
+        run: |
+          npm pack "./${PACKAGE}" --pack-destination dist
+          ls -l dist
+      - name: Tag upm/${{ github.ref_name }}
+        run: |
+          git tag "upm/${GITHUB_REF_NAME}" "${GITHUB_SHA}"
+          git push origin "upm/${GITHUB_REF_NAME}"
+      - name: Publish release
+        uses: softprops/action-gh-release@v3
+        with:
+          body_path: release_notes.md
+          files: dist/*.tgz

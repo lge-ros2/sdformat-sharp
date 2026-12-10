@@ -159,6 +159,10 @@ namespace SDFormat
         public int IntValue =>
             int.TryParse(_value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) ? i : 0;
 
+        /// <summary>Get value as unsigned int (full uint range, e.g. 4294967295 bitmasks).</summary>
+        public uint UIntValue =>
+            uint.TryParse(_value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var u) ? u : 0;
+
         /// <summary>Get value as bool.</summary>
         public bool BoolValue =>
             _value == "1" || _value.Equals("true", StringComparison.OrdinalIgnoreCase);

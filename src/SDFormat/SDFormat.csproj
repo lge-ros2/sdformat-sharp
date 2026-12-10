@@ -1,17 +1,35 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <!--
+    The sources live in the Unity package (com.lge-ros2.sdformat/Runtime) and are compiled from there,
+    so the .NET library, the tests and the Unity package always build the same files.
+    netstandard2.1 + C# 9 without implicit usings is the language level Unity compiles the package with;
+    building that target is the Unity-compatibility check.
+  -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
+    <TargetFrameworks>net8.0;netstandard2.1</TargetFrameworks>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <RootNamespace>SDFormat</RootNamespace>
     <AssemblyName>SDFormat</AssemblyName>
-    <Version>16.0.1</Version>
-    <Authors>Hyunseok Yang</Authors>
+    <Version>16.1.0</Version>
+    <Authors>LG Electronics</Authors>
+    <Company>LG Electronics</Company>
     <Description>C# port of libsdformat - SDF (Simulation Description Format) parser and DOM library</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/lge-ros2/sdformat-sharp</PackageProjectUrl>
-    <LangVersion>12.0</LangVersion>
   </PropertyGroup>
+
+  <PropertyGroup>
+    <PackageRuntime>..\..\com.lge-ros2.sdformat\Runtime</PackageRuntime>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Runtime/Unity depends on UnityEngine and is compiled only inside Unity. -->
+    <Compile Include="$(PackageRuntime)\**\*.cs" Exclude="$(PackageRuntime)\Unity\**" />
+  </ItemGroup>
 
 </Project>

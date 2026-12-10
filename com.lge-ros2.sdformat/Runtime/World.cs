@@ -337,13 +337,17 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "world" };
-            elem.AddAttribute("name", "string", "", true);
-            elem.GetAttribute("name")!.SetFromString(Name);
+            elem.SetAttributeValue("name", Name);
 
-            var gravChild = new Element { Name = "gravity" };
-            gravChild.AddValue("vector3", "0 0 -9.8", false);
-            gravChild.Set(Gravity.ToString());
-            elem.InsertElement(gravChild);
+            elem.AddValueElement("gravity", Gravity.ToString());
+            elem.AddValueElement("magnetic_field", MagneticField.ToString());
+            elem.AddElement("wind").AddValueElement("linear_velocity", WindLinearVelocity.ToString());
+
+            if (AudioDevice != "default")
+                elem.AddElement("audio").AddValueElement("device", AudioDevice);
+
+            if (SphericalCoordinatesInfo != null)
+                elem.InsertElement(SphericalCoordinatesToElement(SphericalCoordinatesInfo));
 
             if (AtmosphereInfo != null)
                 elem.InsertElement(AtmosphereInfo.ToElement());
@@ -366,7 +370,29 @@ namespace SDFormat
                 elem.InsertElement(joint.ToElement());
             foreach (var plugin in Plugins)
                 elem.InsertElement(plugin.ToElement());
+            foreach (var road in Roads)
+                elem.InsertElement(road.ToElement());
+            foreach (var population in Populations)
+                elem.InsertElement(population.ToElement());
+            foreach (var state in States)
+                elem.InsertElement(state.ToElement());
+            foreach (var include in Includes)
+                if (!include.IsResolved)
+                    elem.InsertElement(include.ToElement());
 
+            return elem;
+        }
+
+        // SphericalCoordinates (Math/MathTypes.cs) has no ToElement of its own.
+        private static Element SphericalCoordinatesToElement(SphericalCoordinates coordinates)
+        {
+            var elem = new Element { Name = "spherical_coordinates" };
+            elem.AddValueElement("surface_model", "EARTH_WGS84");
+            elem.AddValueElement("world_frame_orientation", coordinates.WorldFrameOrientation);
+            elem.AddValueElement("latitude_deg", coordinates.LatitudeDeg);
+            elem.AddValueElement("longitude_deg", coordinates.LongitudeDeg);
+            elem.AddValueElement("elevation", coordinates.ElevationM);
+            elem.AddValueElement("heading_deg", coordinates.HeadingDeg);
             return elem;
         }
     }

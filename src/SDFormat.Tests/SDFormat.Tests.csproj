@@ -22,4 +22,9 @@
     <ProjectReference Include="..\SDFormat\SDFormat.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Sample SDF files shared with the examples, used by RoundTripTests. -->
+    <None Include="..\..\examples\data\**\*" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

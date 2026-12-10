@@ -87,20 +87,22 @@ namespace SDFormat
             elem.GetAttribute("name")!.SetFromString(Name);
 
             // Pose
-            if (RawPose != Pose3d.Zero)
-            {
-                var poseChild = new Element { Name = "pose" };
-                poseChild.AddValue("pose", "0 0 0 0 0 0", false);
-                poseChild.Set(RawPose.ToString());
-                if (!string.IsNullOrEmpty(PoseRelativeTo))
-                {
-                    poseChild.AddAttribute("relative_to", "string", "", false);
-                    poseChild.GetAttribute("relative_to")!.SetFromString(PoseRelativeTo);
-                }
-                elem.InsertElement(poseChild);
-            }
+            InsertPoseElement(elem);
+
+            // Written only when they differ from the SDF default.
+            if (LaserRetro != 0.0)
+                elem.AddValueElement("laser_retro", LaserRetro);
+            if (MaxContacts != 10)
+                elem.AddValueElement("max_contacts", (long)MaxContacts);
+            if (Density != DefaultDensity)
+                elem.AddValueElement("density", Density);
+            if (AutoInertiaParams != null)
+                elem.InsertElement(AutoInertiaParams.Clone());
 
             elem.InsertElement(Geom.ToElement());
+
+            if (SurfaceInfo != null)
+                elem.InsertElement(SurfaceInfo.ToElement());
 
             return elem;
         }

@@ -85,7 +85,15 @@ namespace SDFormat
 
             // Visibility flags
             var visFlags = sdf.FindElement("visibility_flags");
-            if (visFlags?.Value != null) VisibilityFlags = (uint)visFlags.Value.IntValue;
+            if (visFlags?.Value != null)
+            {
+                // Param.IntValue cannot hold values above int.MaxValue (the default is 4294967295).
+                if (uint.TryParse(visFlags.Value.StringValue.Trim(), System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture, out var flags))
+                    VisibilityFlags = flags;
+                else
+                    VisibilityFlags = (uint)visFlags.Value.IntValue;
+            }
 
             // Meta
             var meta = sdf.FindElement("meta");
@@ -115,23 +123,31 @@ namespace SDFormat
             elem.AddAttribute("name", "string", "", true);
             elem.GetAttribute("name")!.SetFromString(Name);
 
-            if (RawPose != Pose3d.Zero)
-            {
-                var poseChild = new Element { Name = "pose" };
-                poseChild.AddValue("pose", "0 0 0 0 0 0", false);
-                poseChild.Set(RawPose.ToString());
-                if (!string.IsNullOrEmpty(PoseRelativeTo))
-                {
-                    poseChild.AddAttribute("relative_to", "string", "", false);
-                    poseChild.GetAttribute("relative_to")!.SetFromString(PoseRelativeTo);
-                }
-                elem.InsertElement(poseChild);
-            }
+            InsertPoseElement(elem);
 
             elem.InsertElement(Geom.ToElement());
 
+            // Always written, as libsdformat does.
+            elem.AddValueElement("cast_shadows", CastShadows);
+            elem.AddValueElement("transparency", SdfFloat.ToDouble(Transparency));
+            elem.AddValueElement("visibility_flags", (ulong)VisibilityFlags);
+
+            // Only when the SDF carried a value, so HasLaserRetro survives a round trip.
+            if (HasLaserRetro)
+                elem.AddValueElement("laser_retro", LaserRetro);
+
+            if (MetaLayer != 0)
+            {
+                var meta = new Element { Name = "meta" };
+                meta.AddValueElement("layer", (long)MetaLayer);
+                elem.InsertElement(meta);
+            }
+
             if (MaterialInfo != null)
                 elem.InsertElement(MaterialInfo.ToElement());
+
+            foreach (var plugin in Plugins)
+                elem.InsertElement(plugin.ToElement());
 
             return elem;
         }
@@ -141,5 +157,22 @@ namespace SDFormat
 
         /// <summary>Add a plugin.</summary>
         public void AddPlugin(Plugin plugin) => Plugins.Add(plugin);
+    }
+
+    /// <summary>Helpers for writing <c>float</c> properties into SDF text.</summary>
+    internal static class SdfFloat
+    {
+        /// <summary>
+        /// Widen a float to double through its shortest round-trip text, so 0.3f is written as 0.3
+        /// instead of 0.30000001192092896.
+        /// </summary>
+        public static double ToDouble(float value)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value))
+                return value;
+            return double.Parse(
+                value.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+                System.Globalization.CultureInfo.InvariantCulture);
+        }
     }
 }

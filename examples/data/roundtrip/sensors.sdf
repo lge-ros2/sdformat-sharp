@@ -1,0 +1,438 @@
+<?xml version="1.0" ?>
+<!-- One sensor of every type, with non-default values for everything that is serialized.
+     Used by the round trip test: Load -> ToElement -> ToString -> Load. -->
+<sdf version="1.12">
+  <model name="sensor_rig">
+    <pose>1 2 3 0.1 0.2 0.3</pose>
+
+    <link name="base">
+      <pose>0.5 0 0.25 0 0 0.5</pose>
+
+      <!-- Common sensor elements: pose with relative_to, topic, frame_id, rates, flags, plugins. -->
+      <sensor name="common" type="imu">
+        <pose relative_to="base">0.1 -0.2 0.3 0.01 0.02 0.03</pose>
+        <always_on>true</always_on>
+        <update_rate>123.5</update_rate>
+        <visualize>true</visualize>
+        <topic>/rig/common</topic>
+        <enable_metrics>true</enable_metrics>
+        <frame_id>common_frame</frame_id>
+        <imu/>
+        <plugin name="first_plugin" filename="libfirst.so">
+          <gain>2.5</gain>
+          <nested><value>7</value></nested>
+        </plugin>
+        <plugin name="second_plugin" filename="libsecond.so"/>
+      </sensor>
+
+      <sensor name="altimeter" type="altimeter">
+        <pose>0 0 0.1 0 0 0</pose>
+        <altimeter>
+          <vertical_position>
+            <noise type="gaussian">
+              <mean>0.1</mean>
+              <stddev>0.2</stddev>
+              <bias_mean>0.3</bias_mean>
+              <bias_stddev>0.4</bias_stddev>
+              <dynamic_bias_stddev>0.5</dynamic_bias_stddev>
+              <dynamic_bias_correlation_time>600</dynamic_bias_correlation_time>
+            </noise>
+          </vertical_position>
+          <vertical_velocity>
+            <noise type="gaussian_quantized">
+              <mean>0.01</mean>
+              <stddev>0.02</stddev>
+              <precision>0.5</precision>
+            </noise>
+          </vertical_velocity>
+        </altimeter>
+      </sensor>
+
+      <sensor name="air_pressure" type="air_pressure">
+        <air_pressure>
+          <reference_altitude>123.5</reference_altitude>
+          <pressure>
+            <noise type="gaussian">
+              <mean>1.5</mean>
+              <stddev>0.25</stddev>
+              <bias_mean>0.125</bias_mean>
+              <bias_stddev>0.0625</bias_stddev>
+              <dynamic_bias_stddev>0.03125</dynamic_bias_stddev>
+              <dynamic_bias_correlation_time>1800</dynamic_bias_correlation_time>
+            </noise>
+          </pressure>
+        </air_pressure>
+      </sensor>
+
+      <sensor name="air_speed" type="air_speed">
+        <air_speed>
+          <pressure>
+            <noise type="gaussian_quantized">
+              <mean>0.7</mean>
+              <stddev>0.07</stddev>
+              <precision>0.01</precision>
+            </noise>
+          </pressure>
+        </air_speed>
+      </sensor>
+
+      <sensor name="contact" type="contact">
+        <contact>
+          <collision>base_collision</collision>
+          <topic>/rig/contacts</topic>
+        </contact>
+      </sensor>
+
+      <sensor name="force_torque" type="force_torque">
+        <force_torque>
+          <frame>sensor</frame>
+          <measure_direction>parent_to_child</measure_direction>
+          <force>
+            <x><noise type="gaussian"><mean>0.1</mean><stddev>0.11</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0.2</mean><stddev>0.22</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0.3</mean><stddev>0.33</stddev></noise></z>
+          </force>
+          <torque>
+            <x><noise type="gaussian_quantized"><mean>0.4</mean><stddev>0.44</stddev><precision>0.25</precision></noise></x>
+            <y><noise type="gaussian"><mean>0.5</mean><stddev>0.55</stddev><bias_mean>0.05</bias_mean></noise></y>
+            <z><noise type="gaussian"><mean>0.6</mean><stddev>0.66</stddev><dynamic_bias_stddev>0.06</dynamic_bias_stddev></noise></z>
+          </torque>
+        </force_torque>
+      </sensor>
+
+      <sensor name="gps" type="gps"/>
+
+      <sensor name="imu" type="imu">
+        <imu>
+          <orientation_reference_frame>
+            <localization>GRAV_DIR_X</localization>
+            <custom_rpy parent_frame="base">0.1 0.2 0.3</custom_rpy>
+            <grav_dir_x parent_frame="world">0 1 0</grav_dir_x>
+          </orientation_reference_frame>
+          <angular_velocity>
+            <x><noise type="gaussian"><mean>0.01</mean><stddev>0.011</stddev><bias_mean>0.001</bias_mean><bias_stddev>0.0011</bias_stddev></noise></x>
+            <y><noise type="gaussian"><mean>0.02</mean><stddev>0.022</stddev><dynamic_bias_stddev>0.002</dynamic_bias_stddev><dynamic_bias_correlation_time>100</dynamic_bias_correlation_time></noise></y>
+            <z><noise type="gaussian_quantized"><mean>0.03</mean><stddev>0.033</stddev><precision>0.003</precision></noise></z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x><noise type="gaussian"><mean>0.1</mean><stddev>0.101</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0.2</mean><stddev>0.202</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0.3</mean><stddev>0.303</stddev></noise></z>
+          </linear_acceleration>
+          <enable_orientation>false</enable_orientation>
+        </imu>
+      </sensor>
+
+      <sensor name="imu_plain" type="imu">
+        <imu>
+          <angular_velocity>
+            <z><noise type="gaussian"><stddev>0.5</stddev></noise></z>
+          </angular_velocity>
+        </imu>
+      </sensor>
+
+      <sensor name="logical_camera" type="logical_camera">
+        <logical_camera>
+          <near>0.25</near>
+          <far>12.5</far>
+          <aspect_ratio>1.75</aspect_ratio>
+          <horizontal_fov>1.25</horizontal_fov>
+        </logical_camera>
+      </sensor>
+
+      <sensor name="magnetometer" type="magnetometer">
+        <magnetometer>
+          <x><noise type="gaussian"><mean>0.1</mean><stddev>0.01</stddev></noise></x>
+          <y><noise type="gaussian_quantized"><mean>0.2</mean><stddev>0.02</stddev><precision>0.1</precision></noise></y>
+          <z><noise type="gaussian"><mean>0.3</mean><stddev>0.03</stddev><bias_mean>0.2</bias_mean></noise></z>
+        </magnetometer>
+      </sensor>
+
+      <sensor name="navsat" type="navsat">
+        <navsat>
+          <position_sensing>
+            <horizontal><noise type="gaussian"><mean>0.1</mean><stddev>1.5</stddev></noise></horizontal>
+            <vertical><noise type="gaussian"><mean>0.2</mean><stddev>2.5</stddev></noise></vertical>
+          </position_sensing>
+          <velocity_sensing>
+            <horizontal><noise type="gaussian"><mean>0.3</mean><stddev>0.15</stddev></noise></horizontal>
+            <vertical><noise type="gaussian_quantized"><mean>0.4</mean><stddev>0.25</stddev><precision>0.05</precision></noise></vertical>
+          </velocity_sensing>
+        </navsat>
+      </sensor>
+
+      <sensor name="sonar" type="sonar">
+        <sonar>
+          <geometry>sphere</geometry>
+          <min>0.2</min>
+          <max>7.5</max>
+          <radius>1.25</radius>
+        </sonar>
+      </sensor>
+
+      <sensor name="wireless_receiver" type="wireless_receiver">
+        <transceiver>
+          <essid>rover_net</essid>
+          <frequency>5180</frequency>
+          <gain>3.5</gain>
+          <power>17.25</power>
+          <sensitivity>-85</sensitivity>
+        </transceiver>
+      </sensor>
+
+      <sensor name="wireless_transmitter" type="wireless_transmitter">
+        <transceiver>
+          <essid>base_net</essid>
+          <frequency>2412</frequency>
+          <gain>1.5</gain>
+          <power>20</power>
+          <sensitivity>-70</sensitivity>
+        </transceiver>
+      </sensor>
+
+      <sensor name="multicamera" type="multicamera"/>
+      <sensor name="rfid" type="rfid"/>
+      <sensor name="rfidtag" type="rfidtag"/>
+      <sensor name="custom" type="custom"/>
+    </link>
+
+    <link name="optics">
+      <pose relative_to="base">0 0 0.5 0 0 0</pose>
+
+      <!-- Every camera field; image noise with the type as a child element, as the spec has it. -->
+      <sensor name="camera" type="camera">
+        <camera name="front">
+          <horizontal_fov>1.3962634</horizontal_fov>
+          <image>
+            <width>800</width>
+            <height>600</height>
+            <format>L8</format>
+            <anti_aliasing>8</anti_aliasing>
+          </image>
+          <clip>
+            <near>0.25</near>
+            <far>75</far>
+          </clip>
+          <save enabled="true">
+            <path>/tmp/camera_frames</path>
+          </save>
+          <noise>
+            <type>gaussian_quantized</type>
+            <mean>0.05</mean>
+            <stddev>0.015</stddev>
+            <precision>0.5</precision>
+          </noise>
+          <distortion>
+            <k1>-0.25</k1>
+            <k2>0.125</k2>
+            <k3>-0.0625</k3>
+            <p1>0.01</p1>
+            <p2>-0.02</p2>
+            <center>0.4 0.6</center>
+          </distortion>
+          <lens>
+            <type>custom</type>
+            <custom_function>
+              <c1>1.5</c1>
+              <c2>2.5</c2>
+              <c3>0.5</c3>
+              <f>1.25</f>
+              <fun>sin</fun>
+            </custom_function>
+            <scale_to_hfov>false</scale_to_hfov>
+            <cutoff_angle>1.2</cutoff_angle>
+            <env_texture_size>512</env_texture_size>
+            <intrinsics>
+              <fx>300.5</fx>
+              <fy>310.5</fy>
+              <cx>400.25</cx>
+              <cy>300.75</cy>
+              <s>0.5</s>
+            </intrinsics>
+            <projection>
+              <p_fx>320.5</p_fx>
+              <p_fy>330.5</p_fy>
+              <p_cx>401.25</p_cx>
+              <p_cy>301.75</p_cy>
+              <tx>0.25</tx>
+              <ty>0.125</ty>
+            </projection>
+          </lens>
+          <visibility_mask>4026531840</visibility_mask>
+          <triggered>true</triggered>
+          <trigger_topic>/rig/trigger</trigger_topic>
+          <camera_info_topic>/rig/camera_info</camera_info_topic>
+          <optical_frame_id>front_optical</optical_frame_id>
+          <segmentation_type>panoptic</segmentation_type>
+          <box_type>full_2d</box_type>
+        </camera>
+      </sensor>
+
+      <!-- A camera with defaults only; the optional blocks must not appear in the output. -->
+      <sensor name="camera_plain" type="camera">
+        <camera>
+          <horizontal_fov>1.047</horizontal_fov>
+          <image><width>320</width><height>240</height></image>
+        </camera>
+      </sensor>
+
+      <!-- Noise given the way noise.sdf has it (type attribute). -->
+      <sensor name="camera_noise_attribute" type="camera">
+        <camera>
+          <horizontal_fov>0.9</horizontal_fov>
+          <image><width>64</width><height>48</height></image>
+          <noise type="gaussian"><mean>0.1</mean><stddev>0.2</stddev></noise>
+        </camera>
+      </sensor>
+
+      <sensor name="depth_camera" type="depth_camera">
+        <camera>
+          <horizontal_fov>1.2</horizontal_fov>
+          <image><width>640</width><height>480</height><format>R_FLOAT32</format></image>
+          <clip><near>0.3</near><far>20</far></clip>
+          <depth_camera>
+            <output>points</output>
+            <clip><near>0.6</near><far>8.5</far></clip>
+          </depth_camera>
+        </camera>
+      </sensor>
+
+      <sensor name="rgbd_camera" type="rgbd_camera">
+        <camera>
+          <horizontal_fov>1.1</horizontal_fov>
+          <image><width>424</width><height>240</height><format>R8G8B8</format></image>
+          <clip><near>0.35</near><far>12</far></clip>
+          <depth_camera>
+            <clip><near>0.4</near><far>9</far></clip>
+          </depth_camera>
+        </camera>
+      </sensor>
+
+      <sensor name="thermal_camera" type="thermal_camera">
+        <camera>
+          <horizontal_fov>0.8</horizontal_fov>
+          <image><width>160</width><height>120</height><format>L16</format></image>
+        </camera>
+      </sensor>
+
+      <sensor name="segmentation_camera" type="segmentation_camera">
+        <camera>
+          <horizontal_fov>1.0</horizontal_fov>
+          <image><width>320</width><height>200</height></image>
+          <segmentation_type>instance</segmentation_type>
+        </camera>
+      </sensor>
+
+      <sensor name="boundingbox_camera" type="boundingbox_camera">
+        <camera>
+          <horizontal_fov>1.0</horizontal_fov>
+          <image><width>320</width><height>200</height></image>
+          <box_type>3d</box_type>
+        </camera>
+      </sensor>
+
+      <sensor name="wide_angle_camera" type="wide_angle_camera">
+        <camera>
+          <horizontal_fov>3.0</horizontal_fov>
+          <image><width>512</width><height>512</height></image>
+          <lens>
+            <type>equidistant</type>
+            <scale_to_hfov>true</scale_to_hfov>
+            <cutoff_angle>1.5</cutoff_angle>
+            <env_texture_size>1024</env_texture_size>
+          </lens>
+        </camera>
+      </sensor>
+
+      <!-- Lidars: lidar block, deprecated ray block, and defaults only. -->
+      <sensor name="gpu_lidar" type="gpu_lidar">
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>720</samples>
+              <resolution>0.5</resolution>
+              <min_angle>-1.5708</min_angle>
+              <max_angle>1.5708</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>16</samples>
+              <resolution>0.75</resolution>
+              <min_angle>-0.26</min_angle>
+              <max_angle>0.26</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>0.12</min>
+            <max>35.5</max>
+            <resolution>0.01</resolution>
+          </range>
+          <noise>
+            <type>gaussian</type>
+            <mean>0.01</mean>
+            <stddev>0.02</stddev>
+          </noise>
+          <visibility_mask>2863311530</visibility_mask>
+        </lidar>
+      </sensor>
+
+      <sensor name="lidar" type="lidar">
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>360</samples>
+              <resolution>1</resolution>
+              <min_angle>-3.14</min_angle>
+              <max_angle>3.14</max_angle>
+            </horizontal>
+          </scan>
+          <range>
+            <min>0.2</min>
+            <max>10</max>
+          </range>
+          <noise type="gaussian"><mean>0.001</mean><stddev>0.003</stddev><bias_mean>0.0005</bias_mean></noise>
+        </lidar>
+      </sensor>
+
+      <sensor name="ray" type="ray">
+        <ray>
+          <scan>
+            <horizontal>
+              <samples>181</samples>
+              <resolution>1</resolution>
+              <min_angle>-0.5</min_angle>
+              <max_angle>0.5</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>3</samples>
+              <resolution>1</resolution>
+              <min_angle>-0.1</min_angle>
+              <max_angle>0.1</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>0.05</min>
+            <max>4.5</max>
+            <resolution>0.005</resolution>
+          </range>
+        </ray>
+      </sensor>
+
+      <sensor name="gpu_ray" type="gpu_ray">
+        <ray>
+          <scan>
+            <horizontal>
+              <samples>90</samples>
+              <resolution>1</resolution>
+              <min_angle>-1</min_angle>
+              <max_angle>1</max_angle>
+            </horizontal>
+          </scan>
+          <range>
+            <min>0.1</min>
+            <max>6</max>
+          </range>
+        </ray>
+      </sensor>
+    </link>
+  </model>
+</sdf>

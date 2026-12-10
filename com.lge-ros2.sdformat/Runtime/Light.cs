@@ -155,6 +155,30 @@ namespace SDFormat
             elem.AddAttribute("type", "string", "point", true);
             elem.GetAttribute("type")!.SetFromString(typeStr);
 
+            InsertPoseElement(elem);
+
+            // Like libsdformat, every light parameter is written regardless of the light type.
+            elem.AddValueElement("cast_shadows", CastShadows);
+            elem.AddValueElement("light_on", LightOn);
+            elem.AddValueElement("visualize", Visualize);
+            elem.AddValueElement("intensity", Intensity);
+            elem.AddValueElement("direction", Direction.ToString());
+            elem.AddValueElement("diffuse", Diffuse.ToString());
+            elem.AddValueElement("specular", Specular.ToString());
+
+            var attenuation = new Element { Name = "attenuation" };
+            attenuation.AddValueElement("range", AttenuationRange);
+            attenuation.AddValueElement("linear", LinearAttenuationFactor);
+            attenuation.AddValueElement("constant", ConstantAttenuationFactor);
+            attenuation.AddValueElement("quadratic", QuadraticAttenuationFactor);
+            elem.InsertElement(attenuation);
+
+            var spot = new Element { Name = "spot" };
+            spot.AddValueElement("inner_angle", SpotInnerAngle.Radians);
+            spot.AddValueElement("outer_angle", SpotOuterAngle.Radians);
+            spot.AddValueElement("falloff", SpotFalloff);
+            elem.InsertElement(spot);
+
             return elem;
         }
     }

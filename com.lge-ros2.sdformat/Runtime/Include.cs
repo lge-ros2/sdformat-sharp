@@ -43,6 +43,12 @@ namespace SDFormat
         /// <summary>Plugins attached to the include.</summary>
         public List<Plugin> Plugins { get; } = new();
 
+        /// <summary>
+        /// True once ResolveAndApply has loaded the URI and added its contents to the parent.
+        /// A resolved include is serialized through those contents; an unresolved one as &lt;include&gt;.
+        /// </summary>
+        public bool IsResolved { get; private set; }
+
         /// <summary>Parse an Include from an &lt;include&gt; Element.</summary>
         public static (Include include, List<SdfError> errors) Load(Element sdf)
         {
@@ -259,6 +265,8 @@ namespace SDFormat
             if (root == null)
                 return errors;
 
+            IsResolved = true;
+
             if (Merge)
             {
                 // Merge: only standalone model contents are merged into the world
@@ -334,6 +342,8 @@ namespace SDFormat
 
             if (root == null)
                 return errors;
+
+            IsResolved = true;
 
             if (Merge)
             {

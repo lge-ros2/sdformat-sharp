@@ -260,31 +260,17 @@ namespace SDFormat
             elem.GetAttribute("name")!.SetFromString(Name);
 
             if (!string.IsNullOrEmpty(CanonicalLinkName))
-            {
-                elem.AddAttribute("canonical_link", "string", "", false);
-                elem.GetAttribute("canonical_link")!.SetFromString(CanonicalLinkName);
-            }
+                elem.SetAttributeValue("canonical_link", CanonicalLinkName);
+            if (!string.IsNullOrEmpty(PlacementFrameName))
+                elem.SetAttributeValue("placement_frame", PlacementFrameName);
 
-            if (RawPose != Pose3d.Zero)
-            {
-                var poseChild = new Element { Name = "pose" };
-                poseChild.AddValue("pose", "0 0 0 0 0 0", false);
-                poseChild.Set(RawPose.ToString());
-                if (!string.IsNullOrEmpty(PoseRelativeTo))
-                {
-                    poseChild.AddAttribute("relative_to", "string", "", false);
-                    poseChild.GetAttribute("relative_to")!.SetFromString(PoseRelativeTo);
-                }
-                elem.InsertElement(poseChild);
-            }
+            // Like libsdformat, the flags are always written.
+            elem.AddValueElement("static", Static);
+            elem.AddValueElement("self_collide", SelfCollide);
+            elem.AddValueElement("allow_auto_disable", AllowAutoDisable);
+            elem.AddValueElement("enable_wind", EnableWind);
 
-            if (Static)
-            {
-                var staticChild = new Element { Name = "static" };
-                staticChild.AddValue("bool", "false", false);
-                staticChild.Set("true");
-                elem.InsertElement(staticChild);
-            }
+            InsertPoseElement(elem);
 
             foreach (var link in Links)
                 elem.InsertElement(link.ToElement());
@@ -294,8 +280,13 @@ namespace SDFormat
                 elem.InsertElement(frame.ToElement());
             foreach (var model in Models)
                 elem.InsertElement(model.ToElement());
+            foreach (var gripper in Grippers)
+                elem.InsertElement(gripper.ToElement());
             foreach (var plugin in Plugins)
                 elem.InsertElement(plugin.ToElement());
+            foreach (var include in Includes)
+                if (!include.IsResolved)
+                    elem.InsertElement(include.ToElement());
 
             return elem;
         }

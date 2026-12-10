@@ -6,10 +6,39 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using SDFormat.Math;
 
 namespace SDFormat
 {
+    // ---- Helpers shared by the ToElement() implementations ----
+
+    internal static class SensorElementHelper
+    {
+        /// <summary>
+        /// Insert the noise as &lt;path...&gt;&lt;noise&gt; under <paramref name="parent"/>, creating the path
+        /// elements. A default noise is not written (the path is not created either).
+        /// </summary>
+        public static void AddNoise(Element parent, Noise noise, params string[] path)
+        {
+            if (noise.IsDefault) return;
+            var target = parent;
+            foreach (var name in path)
+                target = target.GetElement(name);
+            target.InsertElement(noise.ToElement());
+        }
+
+        /// <summary>Read an unsigned value, which does not fit Param.IntValue above int.MaxValue.</summary>
+        public static uint ReadUInt(Element? elem, uint current)
+        {
+            var text = elem?.Value?.GetAsString();
+            if (text == null) return current;
+            if (uint.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var u)) return u;
+            if (long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var l)) return unchecked((uint)l);
+            return current;
+        }
+    }
+
     // ---- Sensor sub-type classes ----
 
     /// <summary>Altimeter sensor properties.</summary>
@@ -33,6 +62,15 @@ namespace SDFormat
 
             return errors;
         }
+
+        /// <summary>Convert to an SDF element (altimeter.sdf). Default noise is not written.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "altimeter" };
+            SensorElementHelper.AddNoise(elem, VerticalPositionNoise, "vertical_position");
+            SensorElementHelper.AddNoise(elem, VerticalVelocityNoise, "vertical_velocity");
+            return elem;
+        }
     }
 
     /// <summary>Air pressure sensor properties.</summary>
@@ -55,6 +93,15 @@ namespace SDFormat
 
             return errors;
         }
+
+        /// <summary>Convert to an SDF element (air_pressure.sdf). Default noise is not written.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "air_pressure" };
+            elem.AddValueElement("reference_altitude", ReferenceAltitude);
+            SensorElementHelper.AddNoise(elem, PressureNoise, "pressure");
+            return elem;
+        }
     }
 
     /// <summary>Air speed sensor properties.</summary>
@@ -72,6 +119,14 @@ namespace SDFormat
                 errors.AddRange(PressureNoise.Load(pressure.FindElement("noise")!));
 
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element (air_speed.sdf). Default noise is not written.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "air_speed" };
+            SensorElementHelper.AddNoise(elem, PressureNoise, "pressure");
+            return elem;
         }
     }
 
@@ -96,6 +151,15 @@ namespace SDFormat
             if (topic?.Value != null) Topic = topic.Value.GetAsString();
 
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element (contact.sdf).</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "contact" };
+            if (CollisionName.Length > 0) elem.AddValueElement("collision", CollisionName);
+            if (Topic.Length > 0) elem.AddValueElement("topic", Topic);
+            return elem;
         }
     }
 
@@ -135,6 +199,18 @@ namespace SDFormat
 
             return errors;
         }
+
+        /// <summary>Convert to an SDF element (transceiver.sdf).</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "transceiver" };
+            if (Essid.Length > 0) elem.AddValueElement("essid", Essid);
+            elem.AddValueElement("frequency", Frequency);
+            elem.AddValueElement("gain", Gain);
+            elem.AddValueElement("power", Power);
+            elem.AddValueElement("sensitivity", Sensitivity);
+            return elem;
+        }
     }
 
     /// <summary>Logical camera sensor properties.</summary>
@@ -160,6 +236,17 @@ namespace SDFormat
             if (hfov?.Value != null) HorizontalFov = hfov.Value.DoubleValue;
 
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element (logical_camera.sdf).</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "logical_camera" };
+            elem.AddValueElement("near", Near);
+            elem.AddValueElement("far", Far);
+            elem.AddValueElement("aspect_ratio", AspectRatio);
+            elem.AddValueElement("horizontal_fov", HorizontalFov);
+            return elem;
         }
     }
 
@@ -187,6 +274,17 @@ namespace SDFormat
 
             return errors;
         }
+
+        /// <summary>Convert to an SDF element (sonar.sdf).</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "sonar" };
+            elem.AddValueElement("geometry", Geometry);
+            elem.AddValueElement("min", Min);
+            elem.AddValueElement("max", Max);
+            elem.AddValueElement("radius", Radius);
+            return elem;
+        }
     }
 
     /// <summary>Camera sensor properties.</summary>
@@ -212,6 +310,27 @@ namespace SDFormat
         public string OpticalFrameId { get; set; } = string.Empty;
         public string SegmentationType { get; set; } = "semantic";
         public string BoxType { get; set; } = "2d";
+
+        // Optional blocks. Set by Load() when the block is in the file; ToElement() writes a block
+        // when its flag is set or any of its values differs from the default.
+
+        /// <summary>True if a &lt;depth_camera&gt; block is present.</summary>
+        public bool HasDepthCamera { get; set; }
+
+        /// <summary>True if a &lt;segmentation_type&gt; element is present.</summary>
+        public bool HasSegmentationType { get; set; }
+
+        /// <summary>True if a &lt;box_type&gt; element is present.</summary>
+        public bool HasBoxType { get; set; }
+
+        /// <summary>True if the lens has &lt;intrinsics&gt;.</summary>
+        public bool HasLensIntrinsics { get; set; }
+
+        /// <summary>True if the lens has a &lt;projection&gt;.</summary>
+        public bool HasLensProjection { get; set; }
+
+        /// <summary>True if the lens has a &lt;custom_function&gt;.</summary>
+        public bool HasLensCustomFunction { get; set; }
 
         // Distortion parameters
         public double DistortionK1 { get; set; }
@@ -262,9 +381,9 @@ namespace SDFormat
             if (image != null)
             {
                 var w = image.FindElement("width");
-                if (w?.Value != null) ImageWidth = (uint)w.Value.IntValue;
+                if (w?.Value != null) ImageWidth = w.Value.UIntValue;
                 var h = image.FindElement("height");
-                if (h?.Value != null) ImageHeight = (uint)h.Value.IntValue;
+                if (h?.Value != null) ImageHeight = h.Value.UIntValue;
                 var fmt = image.FindElement("format");
                 if (fmt?.Value != null) ImageFormat = fmt.Value.GetAsString();
             }
@@ -286,6 +405,7 @@ namespace SDFormat
             var depthCam = sdf.FindElement("depth_camera");
             if (depthCam != null)
             {
+                HasDepthCamera = true;
                 var depthOutput = depthCam.FindElement("output");
                 if (depthOutput?.Value != null) DepthCameraOutput = depthOutput.Value.GetAsString();
                 var depthClip = depthCam.FindElement("clip");
@@ -314,14 +434,13 @@ namespace SDFormat
                 errors.AddRange(ImageNoise.Load(noise));
 
             // Visibility mask
-            var visMask = sdf.FindElement("visibility_mask");
-            if (visMask?.Value != null) VisibilityMask = (uint)visMask.Value.IntValue;
+            VisibilityMask = SensorElementHelper.ReadUInt(sdf.FindElement("visibility_mask"), VisibilityMask);
 
             // Anti-aliasing
             if (image != null)
             {
                 var aa = image.FindElement("anti_aliasing");
-                if (aa?.Value != null) AntiAliasingValue = (uint)aa.Value.IntValue;
+                if (aa?.Value != null) AntiAliasingValue = aa.Value.UIntValue;
             }
 
             // Triggered camera
@@ -334,9 +453,17 @@ namespace SDFormat
             var opticalFrameId = sdf.FindElement("optical_frame_id");
             if (opticalFrameId?.Value != null) OpticalFrameId = opticalFrameId.Value.GetAsString();
             var segType = sdf.FindElement("segmentation_type");
-            if (segType?.Value != null) SegmentationType = segType.Value.GetAsString();
+            if (segType?.Value != null)
+            {
+                SegmentationType = segType.Value.GetAsString();
+                HasSegmentationType = true;
+            }
             var boxType = sdf.FindElement("box_type");
-            if (boxType?.Value != null) BoxType = boxType.Value.GetAsString();
+            if (boxType?.Value != null)
+            {
+                BoxType = boxType.Value.GetAsString();
+                HasBoxType = true;
+            }
 
             // Distortion
             var distortion = sdf.FindElement("distortion");
@@ -379,6 +506,7 @@ namespace SDFormat
                 var intrinsics = lens.FindElement("intrinsics");
                 if (intrinsics != null)
                 {
+                    HasLensIntrinsics = true;
                     var fx = intrinsics.FindElement("fx");
                     if (fx?.Value != null) LensIntrinsicsFx = fx.Value.DoubleValue;
                     var fy = intrinsics.FindElement("fy");
@@ -394,6 +522,7 @@ namespace SDFormat
                 var customFunc = lens.FindElement("custom_function");
                 if (customFunc != null)
                 {
+                    HasLensCustomFunction = true;
                     var c1 = customFunc.FindElement("c1");
                     if (c1?.Value != null) LensCustomC1 = c1.Value.DoubleValue;
                     var c2 = customFunc.FindElement("c2");
@@ -409,6 +538,7 @@ namespace SDFormat
                 var projection = lens.FindElement("projection");
                 if (projection != null)
                 {
+                    HasLensProjection = true;
                     var pfx = projection.FindElement("p_fx");
                     if (pfx?.Value != null) LensProjectionPFx = pfx.Value.DoubleValue;
                     var pfy = projection.FindElement("p_fy");
@@ -425,6 +555,125 @@ namespace SDFormat
             }
 
             return errors;
+        }
+
+        /// <summary>
+        /// Convert to an SDF element (camera.sdf). Horizontal fov, image and clip are always written;
+        /// the other blocks only when they are set or differ from the default.
+        /// </summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "camera" };
+            if (Name.Length > 0) elem.SetAttributeValue("name", Name);
+
+            elem.AddValueElement("horizontal_fov", HorizontalFov);
+
+            var image = elem.GetElement("image");
+            image.AddValueElement("width", (ulong)ImageWidth);
+            image.AddValueElement("height", (ulong)ImageHeight);
+            image.AddValueElement("format", ImageFormat);
+            image.AddValueElement("anti_aliasing", (ulong)AntiAliasingValue);
+
+            var clip = elem.GetElement("clip");
+            clip.AddValueElement("near", NearClip);
+            clip.AddValueElement("far", FarClip);
+
+            if (HasTriggeredCamera) elem.AddValueElement("triggered", true);
+            if (TriggerTopic.Length > 0) elem.AddValueElement("trigger_topic", TriggerTopic);
+            if (CameraInfoTopic.Length > 0) elem.AddValueElement("camera_info_topic", CameraInfoTopic);
+            if (OpticalFrameId.Length > 0) elem.AddValueElement("optical_frame_id", OpticalFrameId);
+
+            if (HasDepthCamera || DepthCameraOutput != "depths" || DepthNearClip != 0.1 || DepthFarClip != 10.0)
+            {
+                var depth = elem.GetElement("depth_camera");
+                depth.AddValueElement("output", DepthCameraOutput);
+                var depthClip = depth.GetElement("clip");
+                depthClip.AddValueElement("near", DepthNearClip);
+                depthClip.AddValueElement("far", DepthFarClip);
+            }
+
+            if (SaveFrames || SavePath.Length > 0)
+            {
+                var save = elem.GetElement("save");
+                save.SetAttributeValue("enabled", SaveFrames);
+                if (SavePath.Length > 0) save.AddValueElement("path", SavePath);
+            }
+
+            if (VisibilityMask != 0xFFFFFFFF)
+                elem.AddValueElement("visibility_mask", (ulong)VisibilityMask);
+
+            if (HasSegmentationType || SegmentationType != "semantic")
+                elem.AddValueElement("segmentation_type", SegmentationType);
+            if (HasBoxType || BoxType != "2d")
+                elem.AddValueElement("box_type", BoxType);
+
+            if (!ImageNoise.IsDefault)
+                elem.InsertElement(ImageNoise.ToCameraLidarElement());
+
+            if (DistortionK1 != 0 || DistortionK2 != 0 || DistortionK3 != 0 ||
+                DistortionP1 != 0 || DistortionP2 != 0 ||
+                DistortionCenter.X != 0.5 || DistortionCenter.Y != 0.5)
+            {
+                var distortion = elem.GetElement("distortion");
+                distortion.AddValueElement("k1", DistortionK1);
+                distortion.AddValueElement("k2", DistortionK2);
+                distortion.AddValueElement("k3", DistortionK3);
+                distortion.AddValueElement("p1", DistortionP1);
+                distortion.AddValueElement("p2", DistortionP2);
+                distortion.AddValueElement("center", DistortionCenter.ToString());
+            }
+
+            bool hasCustom = HasLensCustomFunction || LensType == "custom" ||
+                LensCustomC1 != 1 || LensCustomC2 != 1 || LensCustomC3 != 0 ||
+                LensCustomF != 1 || LensCustomFun != "tan";
+            bool hasIntrinsics = HasLensIntrinsics ||
+                LensIntrinsicsFx != 277 || LensIntrinsicsFy != 277 ||
+                LensIntrinsicsCx != 160 || LensIntrinsicsCy != 120 || LensIntrinsicsS != 0;
+            bool hasProjection = HasLensProjection ||
+                LensProjectionPFx != 277 || LensProjectionPFy != 277 ||
+                LensProjectionPCx != 160 || LensProjectionPCy != 120 ||
+                LensProjectionTx != 0 || LensProjectionTy != 0;
+
+            if (hasCustom || hasIntrinsics || hasProjection || LensType != "stereographic" ||
+                !LensScaleToHfov || LensCutoffAngle != 1.5707 || LensEnvTextureSize != 256)
+            {
+                var lens = elem.GetElement("lens");
+                lens.AddValueElement("type", LensType);
+                lens.AddValueElement("scale_to_hfov", LensScaleToHfov);
+                lens.AddValueElement("cutoff_angle", LensCutoffAngle);
+                lens.AddValueElement("env_texture_size", (long)LensEnvTextureSize);
+
+                if (hasCustom)
+                {
+                    var custom = lens.GetElement("custom_function");
+                    custom.AddValueElement("c1", LensCustomC1);
+                    custom.AddValueElement("c2", LensCustomC2);
+                    custom.AddValueElement("c3", LensCustomC3);
+                    custom.AddValueElement("f", LensCustomF);
+                    custom.AddValueElement("fun", LensCustomFun);
+                }
+                if (hasIntrinsics)
+                {
+                    var intrinsics = lens.GetElement("intrinsics");
+                    intrinsics.AddValueElement("fx", LensIntrinsicsFx);
+                    intrinsics.AddValueElement("fy", LensIntrinsicsFy);
+                    intrinsics.AddValueElement("cx", LensIntrinsicsCx);
+                    intrinsics.AddValueElement("cy", LensIntrinsicsCy);
+                    intrinsics.AddValueElement("s", LensIntrinsicsS);
+                }
+                if (hasProjection)
+                {
+                    var projection = lens.GetElement("projection");
+                    projection.AddValueElement("p_fx", LensProjectionPFx);
+                    projection.AddValueElement("p_fy", LensProjectionPFy);
+                    projection.AddValueElement("p_cx", LensProjectionPCx);
+                    projection.AddValueElement("p_cy", LensProjectionPCy);
+                    projection.AddValueElement("tx", LensProjectionTx);
+                    projection.AddValueElement("ty", LensProjectionTy);
+                }
+            }
+
+            return elem;
         }
     }
 
@@ -498,6 +747,33 @@ namespace SDFormat
             }
 
             return errors;
+        }
+
+        /// <summary>
+        /// Convert to an SDF element (forcetorque.sdf). Frame and measure direction are always written;
+        /// default noise is not.
+        /// </summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "force_torque" };
+            elem.AddValueElement("frame", Frame switch
+            {
+                FrameType.Parent => "parent",
+                FrameType.Sensor => "sensor",
+                _ => "child",
+            });
+            elem.AddValueElement("measure_direction", MeasureDirection switch
+            {
+                MeasureDirectionType.ParentToChild => "parent_to_child",
+                _ => "child_to_parent",
+            });
+            SensorElementHelper.AddNoise(elem, ForceXNoise, "force", "x");
+            SensorElementHelper.AddNoise(elem, ForceYNoise, "force", "y");
+            SensorElementHelper.AddNoise(elem, ForceZNoise, "force", "z");
+            SensorElementHelper.AddNoise(elem, TorqueXNoise, "torque", "x");
+            SensorElementHelper.AddNoise(elem, TorqueYNoise, "torque", "y");
+            SensorElementHelper.AddNoise(elem, TorqueZNoise, "torque", "z");
+            return elem;
         }
     }
 
@@ -579,6 +855,45 @@ namespace SDFormat
 
             return errors;
         }
+
+        /// <summary>
+        /// Convert to an SDF element (imu.sdf). The orientation reference frame is written when any of
+        /// its values differs from the default, and default noise is not written.
+        /// </summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "imu" };
+
+            bool hasCustomRpy = CustomRpy != Vector3d.Zero || CustomRpyParentFrame.Length > 0;
+            bool hasGravDirX = GravityDirX != Vector3d.UnitX || GravityDirXParentFrame.Length > 0;
+            if (Localization != "CUSTOM" || hasCustomRpy || hasGravDirX)
+            {
+                var reference = elem.GetElement("orientation_reference_frame");
+                reference.AddValueElement("localization", Localization);
+                if (hasCustomRpy)
+                {
+                    var customRpy = reference.AddValueElement("custom_rpy", CustomRpy.ToString());
+                    if (CustomRpyParentFrame.Length > 0)
+                        customRpy.SetAttributeValue("parent_frame", CustomRpyParentFrame);
+                }
+                if (hasGravDirX)
+                {
+                    var gravDirX = reference.AddValueElement("grav_dir_x", GravityDirX.ToString());
+                    if (GravityDirXParentFrame.Length > 0)
+                        gravDirX.SetAttributeValue("parent_frame", GravityDirXParentFrame);
+                }
+            }
+
+            SensorElementHelper.AddNoise(elem, AngularVelocityXNoise, "angular_velocity", "x");
+            SensorElementHelper.AddNoise(elem, AngularVelocityYNoise, "angular_velocity", "y");
+            SensorElementHelper.AddNoise(elem, AngularVelocityZNoise, "angular_velocity", "z");
+            SensorElementHelper.AddNoise(elem, LinearAccelerationXNoise, "linear_acceleration", "x");
+            SensorElementHelper.AddNoise(elem, LinearAccelerationYNoise, "linear_acceleration", "y");
+            SensorElementHelper.AddNoise(elem, LinearAccelerationZNoise, "linear_acceleration", "z");
+
+            elem.AddValueElement("enable_orientation", OrientationEnabled);
+            return elem;
+        }
     }
 
     /// <summary>Lidar (ray) sensor properties.</summary>
@@ -610,7 +925,7 @@ namespace SDFormat
                 if (horiz != null)
                 {
                     var samples = horiz.FindElement("samples");
-                    if (samples?.Value != null) HorizontalScanSamples = (uint)samples.Value.IntValue;
+                    if (samples?.Value != null) HorizontalScanSamples = samples.Value.UIntValue;
                     var res = horiz.FindElement("resolution");
                     if (res?.Value != null) HorizontalScanResolution = res.Value.DoubleValue;
                     var minA = horiz.FindElement("min_angle");
@@ -623,7 +938,7 @@ namespace SDFormat
                 if (vert != null)
                 {
                     var samples = vert.FindElement("samples");
-                    if (samples?.Value != null) VerticalScanSamples = (uint)samples.Value.IntValue;
+                    if (samples?.Value != null) VerticalScanSamples = samples.Value.UIntValue;
                     var res = vert.FindElement("resolution");
                     if (res?.Value != null) VerticalScanResolution = res.Value.DoubleValue;
                     var minA = vert.FindElement("min_angle");
@@ -648,10 +963,45 @@ namespace SDFormat
             if (noise != null)
                 errors.AddRange(RangeNoise.Load(noise));
 
-            var visMask = sdf.FindElement("visibility_mask");
-            if (visMask?.Value != null) VisibilityMask = (uint)visMask.Value.IntValue;
+            VisibilityMask = SensorElementHelper.ReadUInt(sdf.FindElement("visibility_mask"), VisibilityMask);
 
             return errors;
+        }
+
+        /// <summary>
+        /// Convert to an SDF element (lidar.sdf). Scan and range are always written; noise and
+        /// visibility mask only when they differ from the default. The element is named <c>lidar</c>,
+        /// the current name of the block (<c>ray</c> is the deprecated one; both are read by Load).
+        /// </summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "lidar" };
+
+            var scan = elem.GetElement("scan");
+            var horizontal = scan.GetElement("horizontal");
+            horizontal.AddValueElement("samples", (ulong)HorizontalScanSamples);
+            horizontal.AddValueElement("resolution", HorizontalScanResolution);
+            horizontal.AddValueElement("min_angle", HorizontalScanMinAngle.Radians);
+            horizontal.AddValueElement("max_angle", HorizontalScanMaxAngle.Radians);
+
+            var vertical = scan.GetElement("vertical");
+            vertical.AddValueElement("samples", (ulong)VerticalScanSamples);
+            vertical.AddValueElement("resolution", VerticalScanResolution);
+            vertical.AddValueElement("min_angle", VerticalScanMinAngle.Radians);
+            vertical.AddValueElement("max_angle", VerticalScanMaxAngle.Radians);
+
+            var range = elem.GetElement("range");
+            range.AddValueElement("min", RangeMin);
+            range.AddValueElement("max", RangeMax);
+            range.AddValueElement("resolution", RangeResolution);
+
+            if (!RangeNoise.IsDefault)
+                elem.InsertElement(RangeNoise.ToCameraLidarElement());
+
+            if (VisibilityMask != 0xFFFFFFFF)
+                elem.AddValueElement("visibility_mask", (ulong)VisibilityMask);
+
+            return elem;
         }
     }
 
@@ -678,6 +1028,16 @@ namespace SDFormat
                 errors.AddRange(ZNoise.Load(z.FindElement("noise")!));
 
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element (magnetometer.sdf). Default noise is not written.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "magnetometer" };
+            SensorElementHelper.AddNoise(elem, XNoise, "x");
+            SensorElementHelper.AddNoise(elem, YNoise, "y");
+            SensorElementHelper.AddNoise(elem, ZNoise, "z");
+            return elem;
         }
     }
 
@@ -717,6 +1077,17 @@ namespace SDFormat
             }
 
             return errors;
+        }
+
+        /// <summary>Convert to an SDF element (libsdformat 16.1.0+). Default noise is not written.</summary>
+        public Element ToElement()
+        {
+            var elem = new Element { Name = "navsat" };
+            SensorElementHelper.AddNoise(elem, HorizontalPositionNoise, "position_sensing", "horizontal");
+            SensorElementHelper.AddNoise(elem, VerticalPositionNoise, "position_sensing", "vertical");
+            SensorElementHelper.AddNoise(elem, HorizontalVelocityNoise, "velocity_sensing", "horizontal");
+            SensorElementHelper.AddNoise(elem, VerticalVelocityNoise, "velocity_sensing", "vertical");
+            return elem;
         }
     }
 
@@ -782,7 +1153,8 @@ namespace SDFormat
                 "logical_camera" => SensorType.LogicalCamera,
                 "magnetometer" => SensorType.Magnetometer,
                 "multicamera" => SensorType.Multicamera,
-                "lidar" or "ray" or "gpu_ray" => SensorType.Lidar,
+                "lidar" or "ray" => SensorType.Lidar,
+                "gpu_ray" => SensorType.GpuLidar,
                 "rfid" => SensorType.Rfid,
                 "rfidtag" => SensorType.RfidTag,
                 "sonar" => SensorType.Sonar,
@@ -991,7 +1363,11 @@ namespace SDFormat
             return errors;
         }
 
-        /// <summary>Convert to an SDF element.</summary>
+        /// <summary>
+        /// Convert to an SDF element. Unlike libsdformat, which rejects some sensor types as not supported
+        /// yet, every type that <see cref="Load"/> reads is written (contact, sonar, logical camera,
+        /// wireless transmitter/receiver as well).
+        /// </summary>
         public Element ToElement()
         {
             var elem = new Element { Name = "sensor" };
@@ -999,6 +1375,70 @@ namespace SDFormat
             elem.GetAttribute("name")!.SetFromString(Name);
             elem.AddAttribute("type", "string", "", true);
             elem.GetAttribute("type")!.SetFromString(TypeStr);
+
+            InsertPoseElement(elem);
+            elem.AddValueElement("always_on", AlwaysOn);
+            elem.AddValueElement("update_rate", UpdateRate);
+            elem.AddValueElement("visualize", Visualize);
+            if (Topic.Length > 0) elem.AddValueElement("topic", Topic);
+            elem.AddValueElement("enable_metrics", EnableMetrics);
+            if (FrameId.Length > 0) elem.AddValueElement("frame_id", FrameId);
+
+            // Sensor-specific block. Which one is decided by the type, as in Load().
+            switch (Type)
+            {
+                case SensorType.Altimeter:
+                    if (Altimeter != null) elem.InsertElement(Altimeter.ToElement());
+                    break;
+                case SensorType.Camera:
+                case SensorType.DepthCamera:
+                case SensorType.RgbdCamera:
+                case SensorType.ThermalCamera:
+                case SensorType.SegmentationCamera:
+                case SensorType.BoundingBoxCamera:
+                case SensorType.WideAngleCamera:
+                    if (Camera != null) elem.InsertElement(Camera.ToElement());
+                    break;
+                case SensorType.ForceTorque:
+                    if (ForceTorque != null) elem.InsertElement(ForceTorque.ToElement());
+                    break;
+                case SensorType.Imu:
+                    if (Imu != null) elem.InsertElement(Imu.ToElement());
+                    break;
+                case SensorType.Lidar:
+                case SensorType.GpuLidar:
+                    if (Lidar != null) elem.InsertElement(Lidar.ToElement());
+                    break;
+                case SensorType.Magnetometer:
+                    if (Magnetometer != null) elem.InsertElement(Magnetometer.ToElement());
+                    break;
+                case SensorType.AirPressure:
+                    if (AirPressure != null) elem.InsertElement(AirPressure.ToElement());
+                    break;
+                case SensorType.NavSat:
+                    if (NavSat != null) elem.InsertElement(NavSat.ToElement());
+                    break;
+                case SensorType.AirSpeed:
+                    if (AirSpeed != null) elem.InsertElement(AirSpeed.ToElement());
+                    break;
+                case SensorType.LogicalCamera:
+                    if (LogicalCamera != null) elem.InsertElement(LogicalCamera.ToElement());
+                    break;
+                case SensorType.Sonar:
+                    if (Sonar != null) elem.InsertElement(Sonar.ToElement());
+                    break;
+                case SensorType.Contact:
+                    if (ContactSensorData != null) elem.InsertElement(ContactSensorData.ToElement());
+                    break;
+                case SensorType.WirelessTransmitter:
+                case SensorType.WirelessReceiver:
+                    if (Transceiver != null) elem.InsertElement(Transceiver.ToElement());
+                    break;
+            }
+
+            foreach (var plugin in Plugins)
+                elem.InsertElement(plugin.ToElement());
+
             return elem;
         }
 

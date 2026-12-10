@@ -363,6 +363,59 @@ namespace SDFormat
             _children.Add(elem);
         }
 
+        // ---- ToElement() helpers ----
+        // Values are written culture-invariant, in the form libsdformat writes them
+        // (bool as "true"/"false", doubles round-trippable). Math types (Vector3d, Pose3d, Color, ...)
+        // already format invariantly through ToString().
+
+        /// <summary>Append a child holding a value, e.g. &lt;mu&gt;0.5&lt;/mu&gt;, and return it.</summary>
+        public Element AddValueElement(string name, string value)
+        {
+            var child = new Element { _name = name };
+            child.AddValue("string", "", false);
+            child.Set(value);
+            InsertElement(child);
+            return child;
+        }
+
+        /// <inheritdoc cref="AddValueElement(string, string)"/>
+        public Element AddValueElement(string name, double value) =>
+            AddValueElement(name, FormatDouble(value));
+
+        /// <inheritdoc cref="AddValueElement(string, string)"/>
+        public Element AddValueElement(string name, long value) =>
+            AddValueElement(name, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        /// <inheritdoc cref="AddValueElement(string, string)"/>
+        public Element AddValueElement(string name, ulong value) =>
+            AddValueElement(name, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        /// <inheritdoc cref="AddValueElement(string, string)"/>
+        public Element AddValueElement(string name, bool value) =>
+            AddValueElement(name, value ? "true" : "false");
+
+        /// <summary>Set (adding it if missing) an optional string attribute, e.g. type='gaussian'.</summary>
+        public void SetAttributeValue(string key, string value)
+        {
+            if (GetAttribute(key) == null)
+                AddAttribute(key, "string", "", false);
+            GetAttribute(key)!.SetFromString(value);
+        }
+
+        /// <inheritdoc cref="SetAttributeValue(string, string)"/>
+        public void SetAttributeValue(string key, bool value) => SetAttributeValue(key, value ? "true" : "false");
+
+        /// <inheritdoc cref="SetAttributeValue(string, string)"/>
+        public void SetAttributeValue(string key, double value) => SetAttributeValue(key, FormatDouble(value));
+
+        /// <summary>Culture-invariant, round-trippable; infinities as "inf"/"-inf" like libsdformat.</summary>
+        public static string FormatDouble(double value)
+        {
+            if (double.IsPositiveInfinity(value)) return "inf";
+            if (double.IsNegativeInfinity(value)) return "-inf";
+            return value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         /// <summary>Remove this element from its parent.</summary>
         public void RemoveFromParent()
         {
@@ -465,7 +518,7 @@ namespace SDFormat
             foreach (var attr in _attributes)
             {
                 if (attr.IsSet)
-                    sb.Append($" {attr.Key}='{attr.GetAsString()}'");
+                    sb.Append($" {attr.Key}='{EscapeXml(attr.GetAsString())}'");
             }
 
             bool hasContent = _value != null || _children.Count > 0;
@@ -481,11 +534,11 @@ namespace SDFormat
             {
                 if (_children.Count == 0)
                 {
-                    sb.Append(_value.GetAsString());
+                    sb.Append(EscapeXml(_value.GetAsString()));
                     sb.AppendLine($"</{_name}>");
                     return sb.ToString();
                 }
-                sb.AppendLine(_value.GetAsString());
+                sb.AppendLine(EscapeXml(_value.GetAsString()));
             }
             else
             {
@@ -501,5 +554,11 @@ namespace SDFormat
 
         /// <summary>Convert to string with no prefix.</summary>
         public override string ToString() => ToString("");
+
+        /// <summary>Escape text and single-quoted attribute values (&amp; &lt; &gt; ' ").</summary>
+        private static string EscapeXml(string s) =>
+            s.IndexOfAny(XmlSpecialChars) < 0 ? s : System.Security.SecurityElement.Escape(s)!;
+
+        private static readonly char[] XmlSpecialChars = { '&', '<', '>', '\'', '"' };
     }
 }

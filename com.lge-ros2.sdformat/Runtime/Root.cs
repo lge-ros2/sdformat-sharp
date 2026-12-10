@@ -206,8 +206,11 @@ namespace SDFormat
         public Element ToElement()
         {
             var elem = new Element { Name = "sdf" };
+            // The DOM always represents the latest spec: the parser converts older files on load, and
+            // Version may still hold the file's own version when an unconverted tree was loaded. Declaring
+            // that old version over latest-spec content would make the next load convert it again.
             elem.AddAttribute("version", "string", SdfDocument.DefaultVersion, true);
-            elem.GetAttribute("version")!.SetFromString(Version);
+            elem.GetAttribute("version")!.SetFromString(SdfDocument.DefaultVersion);
 
             foreach (var world in Worlds)
                 elem.InsertElement(world.ToElement());
