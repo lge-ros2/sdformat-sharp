@@ -163,6 +163,7 @@ jobs:
           cat release_notes.md
       - name: Package tarball
         run: |
+          mkdir -p dist   # npm pack does not create the destination directory
           npm pack "./${PACKAGE}" --pack-destination dist
           ls -l dist
       - name: Tag upm/${{ github.ref_name }}
